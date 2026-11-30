@@ -1035,7 +1035,17 @@ async function fsStatusClick(){
 // ── HELPERS ─────────────────────────────────────────────
 function R(v){return 'R$ '+Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function N(v){return Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});}
-function pfR(v){var n=parseFloat(String(v||'').trim().replace(',','.'));return isNaN(n)?0:n;}
+// Lê valores como 1.299,99 / 1299,99 / 1299.99 / R$ 1.299,99. Antes, só a vírgula era
+// trocada: "1.299,99" virava 1,299 e o lucro ficava negativo (e podia ser salvo assim).
+function pfR(v){
+  var s=String(v==null?'':v).replace(/R\$|\s/g,'');
+  var pv=s.lastIndexOf(','),pp=s.lastIndexOf('.');
+  if(pv>=0&&pp>pv)s=s.replace(/,/g,'');                      // 1,299.99
+  else if(pv>=0)s=s.replace(/\./g,'').replace(',','.');       // 1.299,99
+  else if(/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,''); // 1.299 = mil duzentos e noventa e nove
+  var n=parseFloat(s);
+  return isNaN(n)?0:n;
+}
 function pct(v,t){return t>0?(v/t*100).toFixed(2)+'%':'—';}
 
 function totFC(arr){
