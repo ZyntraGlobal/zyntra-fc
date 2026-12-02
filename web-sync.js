@@ -36,6 +36,10 @@
 
   function _diffFC(antigo, novo) {
     if (!antigo) return null;
+    // Mesma regra do aviso de quem salvou (index.html): todos os campos, antes → depois
+    if (typeof window._zgMudancas === 'function') {
+      try { const l = window._zgMudancas(antigo, novo); return l.length ? l : null; } catch(e) {}
+    }
     const linhas = [];
     const mAnt = {}; (antigo.fc || []).forEach(f => mAnt[f.id] = f);
     const idsN = new Set((novo.fc || []).map(f => f.id));
@@ -180,10 +184,9 @@
       // A tela recebe pelo evento (espera o formulário fechar). Depois, a próxima
       // sincronização envia o que foi juntado.
 
+      // Sem mudança nos dados (só a hora), não avisa
       if (linhas && linhas.length > 0) {
-        _notifSync('Zyntra FC — ' + linhas.length + ' alteração(ões)', linhas);
-      } else if (local) {
-        _notifSync('Zyntra FC — dados atualizados', ['Dados sincronizados do desktop']);
+        _notifSync('Zyntra FC — ' + linhas.length + (linhas.length === 1 ? ' alteração' : ' alterações'), linhas);
       }
       return true;
     } catch(e) { return false; }
