@@ -1834,8 +1834,11 @@ function _pAuto(id){
   var dica=document.createElement('div');dica.className='pdica';pai.appendChild(dica);
   var some=function(){box.style.display='none';};
   var pos=function(){var r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.top=(r.bottom+2)+'px';box.style.width=r.width+'px';};
-  window.addEventListener('resize',some);document.addEventListener('scroll',some,true);
-  var obs=new MutationObserver(function(){if(!document.body.contains(inp)){box.remove();obs.disconnect();window.removeEventListener('resize',some);document.removeEventListener('scroll',some,true);}});
+  // Rolar dentro da lista não fecha; rolar a tela só reposiciona a lista junto do campo
+  var rola=function(e){if(box.style.display!=='block'||e.target===box||box.contains(e.target))return;pos();};
+  box.addEventListener('mousedown',function(e){e.preventDefault();});
+  window.addEventListener('resize',some);document.addEventListener('scroll',rola,true);
+  var obs=new MutationObserver(function(){if(!document.body.contains(inp)){box.remove();obs.disconnect();window.removeEventListener('resize',some);document.removeEventListener('scroll',rola,true);}});
   obs.observe(document.body,{childList:true,subtree:true});
   var lista=_pLista(true),sel=-1,itens=[];
   function usar(n){inp.value=n;box.style.display='none';sel=-1;mostraDica();}
@@ -1850,7 +1853,7 @@ function _pAuto(id){
   }
   function abre(){
     var t=_pNorm(inp.value).split(' ').filter(Boolean);
-    itens=lista.filter(function(o){return t.every(function(w){return o.k.indexOf(w)>=0;});}).slice(0,12);
+    itens=lista.filter(function(o){return t.every(function(w){return o.k.indexOf(w)>=0;});}).slice(0,30);
     sel=-1;
     if(!itens.length){box.style.display='none';return;}
     pos();
