@@ -1938,12 +1938,15 @@ function _unifAplicar(){
 
 // Relatório de vendas por produto (todas as plataformas e o site): o que mais vende, onde, e se dá lucro.
 // Lucro de cada venda = venda − custo − taxas e frete − impostos − custo operacional (o mesmo do FC).
-var _campOrd='q',_campAberto={},_campLista=[];
+var _campOrd='q',_campAberto={},_campLista=[],_campF={busca:'',plat:'',mes:''};
+// Filtros do relatório: busca pelo nome, uma plataforma só e um mês só (vazio = tudo)
+function campFiltro(k,v){_campF[k]=v;var foco=k==='busca';pMKT();if(foco){var i=document.getElementById('camp-busca');if(i){i.focus();var n=i.value.length;try{i.setSelectionRange(n,n);}catch(e){}}}}
+function _campVendas(){var pal=_pNorm(_campF.busca).split(' ').filter(Boolean);return (DB.vnd||[]).filter(function(v){if(_campF.plat&&v.plat!==_campF.plat)return false;if(_campF.mes&&String(v.mes)!==String(_campF.mes))return false;if(!pal.length)return true;var n=_pNorm(v.produto);return pal.every(function(w){return n.indexOf(w)>=0;});});}
 function campOrd(k){_campOrd=k;pMKT();}
 function campAbre(i){var n=_campLista[i];if(n===undefined)return;_campAberto[n]=!_campAberto[n];pMKT();}
-function calcProdutos(){
+function calcProdutos(vendas){
   var r={};
-  (DB.vnd||[]).forEach(function(v){
+  (vendas||DB.vnd||[]).forEach(function(v){
     var n=String(v.produto||'').trim()||'(sem nome)',q=Number(v.qtd)||1,pl=v.plat||'—';
     var o=r[n]=r[n]||{n:n,q:0,ped:0,fat:0,luc:0,cmv:0,tx:0,imp:0,co:0,pend:0,plats:{}};
     var p=o.plats[pl]=o.plats[pl]||{q:0,ped:0,fat:0,luc:0,cmv:0,tx:0,imp:0,co:0,pend:0};
@@ -1952,8 +1955,9 @@ function calcProdutos(){
   return Object.keys(r).map(function(k){return r[k];});
 }
 function _campeoes(){
-  var ps=calcProdutos();if(!ps.length)return '';
-  var PL=['MERCADO LIVRE','AMAZON','SHOPEE','TIKTOK SHOP','SITE ZYNTRA'],AB={'MERCADO LIVRE':'ML','AMAZON':'AMZ','SHOPEE':'SHP','TIKTOK SHOP':'TIK','SITE ZYNTRA':'SITE'};
+  if(!(DB.vnd||[]).length)return '';
+  var ps=calcProdutos(_campVendas());
+  var TODAS=['MERCADO LIVRE','AMAZON','SHOPEE','TIKTOK SHOP','SITE ZYNTRA'],PL=_campF.plat?[_campF.plat]:TODAS,AB={'MERCADO LIVRE':'ML','AMAZON':'AMZ','SHOPEE':'SHP','TIKTOK SHOP':'TIK','SITE ZYNTRA':'SITE'};
   var mg=function(o){return o.fat>0?o.luc/o.fat*100:0;};
   var cm=function(m){return m>=40?'grn':m>=20?'amb':'red';};
   var pct=function(m){return m.toFixed(1).replace('.',',')+'%';};
@@ -1962,7 +1966,26 @@ function _campeoes(){
   var prej=ps.filter(function(o){return o.luc<0;}),pend=ps.reduce(function(a,o){return a+o.pend;},0);
   var melhorPl=function(o,campo){var best=null;Object.keys(o.plats).forEach(function(p){var x=o.plats[p],v=campo==='mg'?(x.fat>0?x.luc/x.fat*100:-1e9):x[campo];if(!best||v>best.v)best={p:p,v:v};});return best;};
   var card=function(rot,o,txt,cor){return '<div class="card hl"'+(cor?' style="border-left:4px solid '+cor+'"':'')+'><div class="lbl">'+rot+'</div><div style="font-size:13px;font-weight:700;color:var(--t);margin-top:6px;white-space:normal">'+(o?_escH(o.n):'—')+'</div><div class="sub" style="margin-top:4px">'+(o?txt(o):'')+'</div></div>';};
-  var h='<div class="sec">🏆 RELATÓRIO DE VENDAS POR PRODUTO — TODAS AS PLATAFORMAS E O SITE</div>';
+  var filtrado=!!(_campF.busca||_campF.plat||_campF.mes);
+  var h='<div class="sec">🏆 RELATÓRIO DE VENDAS POR PRODUTO — '+(_campF.plat?_escH(_campF.plat):'TODAS AS PLATAFORMAS E O SITE')+(_campF.mes?' · '+MFULL[_campF.mes-1].toUpperCase():'')+'</div>';
+  // Barra de filtros
+  var meses={};(DB.vnd||[]).forEach(function(v){if(v.mes)meses[v.mes]=1;});
+  var est='background:var(--w2);color:var(--t);border:1px solid var(--bdr2);border-radius:8px;padding:8px 10px;font-size:13px';
+  h+='<div class="panel" style="margin-bottom:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">';
+  h+='<input id="camp-busca" type="search" placeholder="🔍 Buscar produto (ex.: m913, vision, branco)" value="'+_escH(_campF.busca)+'" oninput="campFiltro(\'busca\',this.value)" style="'+est+';flex:1 1 220px;min-width:0">';
+  h+='<select onchange="campFiltro(\'plat\',this.value)" style="'+est+'"><option value="">Todas as plataformas</option>'+TODAS.map(function(p){return '<option'+(_campF.plat===p?' selected':'')+'>'+p+'</option>';}).join('')+'</select>';
+  h+='<select onchange="campFiltro(\'mes\',this.value)" style="'+est+'"><option value="">Todos os meses</option>'+Object.keys(meses).sort(function(a,b){return a-b;}).map(function(m){return '<option value="'+m+'"'+(String(_campF.mes)===m?' selected':'')+'>'+MFULL[m-1]+'</option>';}).join('')+'</select>';
+  if(filtrado)h+='<button class="btn" onclick="_campF={busca:\'\',plat:\'\',mes:\'\'};pMKT()">✕ Limpar filtros</button>';
+  h+='</div>';
+  if(!ps.length)return h+'<div class="panel" style="padding:16px;color:var(--t3)">Nenhuma venda com esses filtros.</div>';
+  // Resumo do que está na tela
+  var T=ps.reduce(function(a,o){a.q+=o.q;a.ped+=o.ped;a.fat+=o.fat;a.luc+=o.luc;return a;},{q:0,ped:0,fat:0,luc:0});
+  h+='<div class="g4" style="margin-bottom:10px">';
+  h+='<div class="card"><div class="lbl">Produtos</div><div class="val">'+ps.length+'</div><div class="sub">'+(filtrado?'com estes filtros':'diferentes já vendidos')+'</div></div>';
+  h+='<div class="card"><div class="lbl">Unidades · pedidos</div><div class="val">'+T.q+'</div><div class="sub">'+T.ped+' pedido'+(T.ped!==1?'s':'')+'</div></div>';
+  h+='<div class="card"><div class="lbl">Receita</div><div class="val gld" style="font-size:clamp(14px,1.6vw,22px);white-space:nowrap">'+R(T.fat)+'</div><div class="sub">soma das vendas</div></div>';
+  h+='<div class="card"><div class="lbl">Lucro · margem</div><div class="val '+(T.luc>=0?'grn':'red')+'" style="font-size:clamp(14px,1.6vw,22px);white-space:nowrap">'+R(T.luc)+'</div><div class="sub">margem '+pct(T.fat>0?T.luc/T.fat*100:0)+'</div></div>';
+  h+='</div>';
   h+='<div class="g4" style="margin-bottom:10px">';
   h+=card('🥇 Mais vendido',porQ[0],function(o){var b=melhorPl(o,'q');return o.q+' unid. · vende mais em '+b.p+' ('+b.v+')';},'var(--ouro)');
   h+=card('💰 Maior lucro',porL[0],function(o){var b=melhorPl(o,'luc');return R(o.luc)+' · margem '+pct(mg(o))+' · lucra mais em '+b.p;},'var(--grn)');
