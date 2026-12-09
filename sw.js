@@ -1,4 +1,4 @@
-const CACHE = 'zyntra-fc-v62';
+const CACHE = 'zyntra-fc-v63';
 // index.html e web-sync.js FORA do cache — sempre baixa o mais recente da internet
 const ASSETS = [
   'mobile.css',
