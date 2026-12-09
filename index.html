@@ -247,6 +247,7 @@ tfoot td{font-weight:700;border-top:1px solid var(--bdr2);border-bottom:none!imp
 .ck-div{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;margin:4px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--bdr);display:flex;align-items:center;gap:8px}
 .ck-div::after{content:'';flex:1;height:1px;background:var(--bdr)}
 
+.pauto{position:fixed;z-index:10050;display:none;max-height:280px;overflow:auto;background:var(--w2);border:1px solid var(--glb);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.55);margin-top:2px}.pauto div{display:flex;justify-content:space-between;gap:10px;padding:8px 11px;font-size:12px;cursor:pointer;border-bottom:1px solid var(--bdr)}.pauto div:last-child{border-bottom:0}.pauto div:hover,.pauto div.on{background:var(--gl)}.pdica{font-size:11px;margin-top:4px;min-height:14px}
 </style>
 <style>@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}</style><style>@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}</style><style>@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}</style><script>
 // Pré-carrega dados do GitHub ANTES do app inicializar (síncrono)
@@ -541,6 +542,7 @@ input:focus,select:focus,textarea:focus{border-color:#a970ff!important;box-shado
   <div class="ni" data-tipo="caixa" onclick="ir(&#39;ctrl_caixa&#39;,0,this)"><span class="ico">🏦</span><span class="lbl">Controle Caixa</span></div>
   <div class="ni" data-tipo="dre" onclick="ir(&#39;dre&#39;,0,this)"><span class="ico">📈</span><span class="lbl">DRE</span></div>
   <div class="ni" data-tipo="mkt" onclick="ir(&#39;mkt&#39;,0,this)"><span class="ico">🌐</span><span class="lbl">Marketplaces</span></div>
+  <div class="ni" data-tipo="unificar" onclick="ir(&#39;unificar&#39;,0,this)"><span class="ico">🧩</span><span class="lbl">Unificar produtos</span></div>
   <div class="ni" data-tipo="socios" onclick="ir(&#39;socios&#39;,0,this)"><span class="ico">👥</span><span class="lbl">Sócios</span></div>
   <div class="ni" data-tipo="cats" onclick="ir(&#39;cats&#39;,0,this)"><span class="ico">📂</span><span class="lbl">Categorias</span></div>
   <div class="ni" data-tipo="impostos" onclick="ir(&#39;imp&#39;,0,this)"><span class="ico">🏛️</span><span class="lbl">Impostos</span></div>
@@ -1289,12 +1291,12 @@ function calcMP(){
   var mp={};
   for(var i=0;i<DB.vnd.length;i++){
     var p=DB.vnd[i];
-    if(!mp[p.plat])mp[p.plat]={fat:0,cmv:0,tx:0,luc:0,co:0,n:0,prods:{}};
+    if(!mp[p.plat])mp[p.plat]={fat:0,cmv:0,tx:0,luc:0,co:0,n:0,q:0,prods:{}};
     var d=mp[p.plat];
-    d.fat+=p.venda;d.cmv+=p.cmv;d.tx+=p.taxas;d.luc+=p.lucro;d.co+=(p.co||0);d.n++;
-    if(!d.prods[p.produto])d.prods[p.produto]={fat:0,cmv:0,tx:0,luc:0,n:0};
+    d.fat+=p.venda;d.cmv+=p.cmv;d.tx+=p.taxas;d.luc+=p.lucro;d.co+=(p.co||0);d.n++;d.q+=(Number(p.qtd)||1);
+    if(!d.prods[p.produto])d.prods[p.produto]={fat:0,cmv:0,tx:0,luc:0,n:0,q:0};
     var dp=d.prods[p.produto];
-    dp.fat+=p.venda;dp.cmv+=p.cmv;dp.tx+=p.taxas;dp.luc+=p.lucro;dp.n++;
+    dp.fat+=p.venda;dp.cmv+=p.cmv;dp.tx+=p.taxas;dp.luc+=p.lucro;dp.n++;dp.q+=(Number(p.qtd)||1);
   }
   return mp;
 }
@@ -1362,7 +1364,8 @@ var TITULOS={
   estoque:'Controle de Estoque',est:'Controle de Estoque',
   invest:'Investimentos & CAPEX',
   notif:'Alertas & Notificações',
-  usuarios:'Usuários & Acessos'
+  usuarios:'Usuários & Acessos',
+  unificar:'Unificar Produtos'
 };
 // Mapa de funções: as chaves do sidebar são mapeadas aqui
 var FN_MAP={
@@ -1371,6 +1374,7 @@ var FN_MAP={
   caixa:function(){pCaixa();},ctrl_caixa:function(){pCaixa();},
   dre:function(){pDRE();},
   mkt:function(){pMKT();},
+  unificar:function(){pUnificar();},
   socios:function(){pSocios();},
   cats:function(){pCats();},
   impostos:function(){pImpostos();},imp:function(){pImpostos();},
@@ -1808,6 +1812,184 @@ function pVND(mes,busca,filtPlat,filtPend){
   setPage(h);
 }
 
+// ── PRODUTOS COM NOME ÚNICO ─────────────────────────────
+// 1) Sugestões no campo Produto (Novo e Editar Pedido): ao digitar, mostra os produtos já usados.
+// 2) Tela "Unificar produtos": troca nomes antigos pelo nome certo (só o nome; valores não mudam).
+// 3) "Campeões de venda" em Marketplaces: unidades, onde vende mais e margem, por produto.
+function _pNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
+function _pLista(){
+  var c={};(DB.vnd||[]).forEach(function(v){var n=String(v.produto||'').trim();if(n)c[n]=(c[n]||0)+1;});
+  return Object.keys(c).map(function(n){return {n:n,q:c[n],k:_pNorm(n)};}).sort(function(a,b){return b.q-a.q||a.n.localeCompare(b.n);});
+}
+function _pCodigos(s){return _pNorm(s).split(' ').filter(function(w){return /\d/.test(w)&&(/[a-z]/.test(w)||w.length>=3);});}
+function _pAuto(id){
+  var inp=document.getElementById(id);if(!inp||inp._pAuto)return;inp._pAuto=1;inp.setAttribute('autocomplete','off');
+  var pai=inp.parentNode;
+  // A lista fica por cima da tela (fixa), para não ser cortada pela caixa do formulário
+  var box=document.createElement('div');box.className='pauto';document.body.appendChild(box);
+  var dica=document.createElement('div');dica.className='pdica';pai.appendChild(dica);
+  var some=function(){box.style.display='none';};
+  var pos=function(){var r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.top=(r.bottom+2)+'px';box.style.width=r.width+'px';};
+  window.addEventListener('resize',some);document.addEventListener('scroll',some,true);
+  var obs=new MutationObserver(function(){if(!document.body.contains(inp)){box.remove();obs.disconnect();window.removeEventListener('resize',some);document.removeEventListener('scroll',some,true);}});
+  obs.observe(document.body,{childList:true,subtree:true});
+  var lista=_pLista(),sel=-1,itens=[];
+  function usar(n){inp.value=n;box.style.display='none';sel=-1;mostraDica();}
+  function mostraDica(){
+    var v=inp.value.trim();if(!v){dica.innerHTML='';return;}
+    var ex=lista.find(function(o){return o.n.toLowerCase()===v.toLowerCase();});
+    if(ex){dica.innerHTML='<span style="color:var(--grn)">✓ Produto já cadastrado · '+ex.q+' venda'+(ex.q!==1?'s':'')+'</span>';if(ex.n!==v)inp.value=ex.n;return;}
+    var cs=_pCodigos(v),par=cs.length?lista.find(function(o){var oc=_pCodigos(o.n);return cs.some(function(c){return oc.indexOf(c)>=0;});}):null;
+    if(par){dica.innerHTML='<span style="color:var(--amb)">⚠ Parecido com: </span><a href="#" style="color:var(--ouro);font-weight:700" data-n="'+_escH(par.n)+'">'+_escH(par.n)+'</a> <span style="color:var(--t3)">— toque para usar este</span>';
+      dica.querySelector('a').onmousedown=function(e){e.preventDefault();usar(this.getAttribute('data-n'));};return;}
+    dica.innerHTML='<span style="color:var(--t3)">➕ Produto novo: vai ser cadastrado com este nome. Use o padrão TIPO MARCA MODELO - COR.</span>';
+  }
+  function abre(){
+    var t=_pNorm(inp.value).split(' ').filter(Boolean);
+    itens=lista.filter(function(o){return t.every(function(w){return o.k.indexOf(w)>=0;});}).slice(0,8);
+    sel=-1;
+    if(!itens.length){box.style.display='none';return;}
+    pos();
+    box.innerHTML=itens.map(function(o,i){return '<div data-i="'+i+'"><span>'+_escH(o.n)+'</span><span style="color:var(--t3);white-space:nowrap">'+o.q+' venda'+(o.q!==1?'s':'')+'</span></div>';}).join('');
+    Array.prototype.forEach.call(box.children,function(el){el.onmousedown=function(e){e.preventDefault();usar(itens[+el.getAttribute('data-i')].n);};});
+    box.style.display='block';
+  }
+  function marca(){Array.prototype.forEach.call(box.children,function(el,i){el.classList.toggle('on',i===sel);if(i===sel)el.scrollIntoView({block:'nearest'});});}
+  inp.addEventListener('focus',abre);
+  inp.addEventListener('input',function(){abre();mostraDica();
+    if(box.style.display==='block'&&dica.innerHTML.indexOf('✓')<0)dica.innerHTML='<span style="color:var(--t3)">Escolha um produto da lista ou continue digitando para um produto novo.</span>';});
+  inp.addEventListener('blur',function(){setTimeout(function(){box.style.display='none';mostraDica();},120);});
+  inp.addEventListener('keydown',function(e){
+    if(box.style.display!=='block')return;
+    if(e.key==='ArrowDown'){e.preventDefault();sel=Math.min(sel+1,itens.length-1);marca();}
+    else if(e.key==='ArrowUp'){e.preventDefault();sel=Math.max(sel-1,0);marca();}
+    else if(e.key==='Enter'&&sel>=0){e.preventDefault();e.stopPropagation();usar(itens[sel].n);}
+    else if(e.key==='Escape'){box.style.display='none';}
+  });
+  mostraDica();
+}
+
+// Sugestão de unificação feita a partir das vendas de 09/12/2026: nome antigo → [nome certo, aviso].
+// Com aviso, a linha começa desmarcada: só muda se você marcar.
+var _FC_UNIF={"702-4143154-3428246": ["CONFERIR: NÚMERO DE PEDIDO NO LUGAR DO PRODUTO", "O nome é um número de pedido da Amazon. Veja o pedido e escreva o produto certo."], "Caixa de Som Redragon GS816 Beth / Bluetooth / Aux / 3.5MM - Marrom": ["CAIXA DE SOM REDRAGON GS816 BETH - MARROM", ""], "Caixa de Som Redragon Surge GS817 RGB Bluetooth 3.5mm - Preto": ["CAIXA DE SOM REDRAGON SURGE GS817 - PRETO", ""], "Caixa PC Gaming | FV150RGB Mini-ITX, Micro-ATX e ATX, câmara dupla, compatível com GPU de 400 mm, ARGB, refrigeração avançada, até nove ventoinhas (rosa)": ["GABINETE GAMER FV150RGB - ROSA", ""], "CONTROLE GAMESIR KALEID G7 - DOURADO": ["CONTROLE GAMER GAMESIR KALEID G7 - DOURADO", ""], "CONTROLE GAMESIR KALEID": ["CONTROLE GAMER GAMESIR KALEID", "Sem modelo e cor. Pode ser o Kaleid G7 Dourado."], "CORSAIR DOMINATOR TITANIUM RGB DDR5 RAM 32GB (2x16GB) 6000MHz CL30-36-36-76 1,40V AMD EXPO Intel XMP 3.0 Memória de Computador Desktop - Branco (CMP32GX5M2B6000Z30W)": ["MEMÓRIA RAM CORSAIR DOMINATOR TITANIUM RGB 32GB (2X16GB) DDR5 6000MHZ - BRANCO", ""], "CORSAIR Memória de computador Vengeance RGB DDR5 RAM 16GB (1x16GB) 5600MHz CL40 Intel XMP iCUE compatível - Preto (CMH16GX5M1B5600C40)": ["MEMÓRIA RAM CORSAIR VENGEANCE RGB 16GB DDR5 5600MHZ - PRETO", ""], "Memória Ram Corsair Vengeance RGB DDR5 16GB 5600MHZ - Preto (CMH16GX5M1B5600C40)": ["MEMÓRIA RAM CORSAIR VENGEANCE RGB 16GB DDR5 5600MHZ - PRETO", ""], "Memória 16gb Corsair Vengeance Rgb Ddr5 6000mhz For Amd Pto - CMH16GX5M1E6000Z36": ["MEMÓRIA RAM CORSAIR VENGEANCE RGB 16GB DDR5 6000MHZ - PRETO", ""], "Memória RAM Corsair Vengeance RGB 16GB DDR5 6000MHz – CMH16GX5M1E6000Z36": ["MEMÓRIA RAM CORSAIR VENGEANCE RGB 16GB DDR5 6000MHZ - PRETO", ""], "MEMÓRIA RAM CORSAIR 16GB DDR5 (CMK16GX5M1E6000Z36)": ["MEMÓRIA RAM CORSAIR VENGEANCE 16GB DDR5 6000MHZ - PRETO", ""], "MEMÓRIA RAM CORSAIR 16GB DDR5 - (CMK16GX5M1E6000Z36)": ["MEMÓRIA RAM CORSAIR VENGEANCE 16GB DDR5 6000MHZ - PRETO", ""], "MEMÓRIA RAM CORSAIR 16GB DDR5 - CMK16GX5M1E6000Z36": ["MEMÓRIA RAM CORSAIR VENGEANCE 16GB DDR5 6000MHZ - PRETO", ""], "MEMÓRIA RAM CORSAIR DDR 16GB (CMK16GX5M1E6000Z36)": ["MEMÓRIA RAM CORSAIR VENGEANCE 16GB DDR5 6000MHZ - PRETO", ""], "Memória RAM Corsair Vengeance DDR5 16GB 6000MHz - Preto (CMK16GX5M1E6000Z36)": ["MEMÓRIA RAM CORSAIR VENGEANCE 16GB DDR5 6000MHZ - PRETO", ""], "MEMÓRIA RAM CORSAIR 16GB DDR5": ["MEMÓRIA RAM CORSAIR 16GB DDR5", "Sem o modelo. Pode ser a Vengeance 6000MHz (CMK16GX5M1E6000Z36), a mais vendida."], "MEMÓRIA CORSAIR DDR5 16 GB": ["MEMÓRIA RAM CORSAIR 16GB DDR5", "Sem o modelo. Pode ser a Vengeance 6000MHz (CMK16GX5M1E6000Z36), a mais vendida."], "MEMÓRIA CORSAIR DDR5 16GB": ["MEMÓRIA RAM CORSAIR 16GB DDR5", "Sem o modelo. Pode ser a Vengeance 6000MHz (CMK16GX5M1E6000Z36), a mais vendida."], "MEMÓRIA RAM CORSAIR DDR5 16GB": ["MEMÓRIA RAM CORSAIR 16GB DDR5", "Sem o modelo. Pode ser a Vengeance 6000MHz (CMK16GX5M1E6000Z36), a mais vendida."], "MEMÓRIA CORSAIR RS DDR4 3200": ["MEMÓRIA RAM CORSAIR RS DDR4 3200", "Falta a capacidade (GB)."], "Memória Ram Corsair Vengeance LPX DDR4 8GB 3200MHZ - Preto (CMK8GX4M1Z3200C16)": ["MEMÓRIA RAM CORSAIR VENGEANCE LPX 8GB DDR4 3200MHZ - PRETO", ""], "FAN LIAN LI UNI FAN TL LCD 120 - 12TLLCD1W1B BLACK": ["FAN LIAN LI UNI FAN TL WIRELESS LCD 120 - PRETO", ""], "Lian Li Ventoinha Uni Fan TL Wireless LCD 120 Preto ARGB - 12TLLCD1W1B": ["FAN LIAN LI UNI FAN TL WIRELESS LCD 120 - PRETO", ""], "Fones de Ouvido Gamer de Alta Fidelidade Virtuoso RGB Wireless XT Slate - Preto (CA-9011188-Na)": ["HEADSET GAMER CORSAIR VIRTUOSO RGB WIRELESS XT - SLATE", ""], "Headset Gamer Corsair Virtuoso RGB WIRELESS XT, Drivers 50mm, Cinza, CA-9011188-NA": ["HEADSET GAMER CORSAIR VIRTUOSO RGB WIRELESS XT - SLATE", ""], "FONE GAMER CORSIR VIRTUOSO - PRETO": ["HEADSET GAMER CORSAIR VIRTUOSO - PRETO", "Sem o modelo. Pode ser o Virtuoso RGB Wireless XT."], "HEADSET CORSAIR VIRTUOSO MAX - PRETO": ["HEADSET GAMER CORSAIR VIRTUOSO MAX - PRETO", ""], "GABINETE GAMER LIAN LI LANCOOL 216 COM FAN - BRANCO": ["GABINETE GAMER LIAN LI LANCOOL 216 - BRANCO", ""], "GABINETE GAMER LANCOOL LIAN LI - 216": ["GABINETE GAMER LIAN LI LANCOOL 216", "Sem a cor."], "GABINETE GAMER LIAN 011 VISION COMPACT - PRETO": ["GABINETE GAMER LIAN LI O11 VISION COMPACT - PRETO", ""], "GABINETE GAMER LIAN LI 011 VISION COMPACT - PRETO": ["GABINETE GAMER LIAN LI O11 VISION COMPACT - PRETO", ""], "GABINETE GAMER LIAN LI 011 VISION COMPACT - BRANCO": ["GABINETE GAMER LIAN LI O11 VISION COMPACT - BRANCO", ""], "GABINETE GAMER LIAN LI O11 VISION - BRANCO": ["GABINETE GAMER LIAN LI O11 VISION - BRANCO", "O11 Vision (grande), diferente do Vision Compact. Confirme."], "GABINETE GAMER LIAN LI - CRHOME": ["GABINETE GAMER LIAN LI O11 - CHROME", "Falta o modelo do O11 (Vision, Dynamic...)."], "GABINETE GAMER LIAN LI O11 - CRHOME": ["GABINETE GAMER LIAN LI O11 - CHROME", "Falta o modelo do O11 (Vision, Dynamic...)."], "GABINETE GAMER LIAN A3 MATX - BRANCO": ["GABINETE GAMER LIAN LI A3-MATX - BRANCO", ""], "GABINETE GAMER LIAN LI A3-MATX Micro ATX - BRANCO": ["GABINETE GAMER LIAN LI A3-MATX - BRANCO", ""], "GABINETE GAMER LIAN LI ATX A3 - BRANCO": ["GABINETE GAMER LIAN LI A3-MATX - BRANCO", ""], "Gabinete Gamer Lian Li A3-MATX Micro ATX": ["GABINETE GAMER LIAN LI A3-MATX", "Sem a cor."], "GABINETE GAMER LIAN LI ATX A3 - PRETO": ["GABINETE GAMER LIAN LI A3-MATX - PRETO", ""], "GABINETE GAMER LIAN LI A3-MATX-WDG WOOD GLASS EDITION – PRETO": ["GABINETE GAMER LIAN LI A3-MATX WOOD EDITION - PRETO", ""], "GABINETE GAMER LIAN LI ATX 3 - PRETO-MADEIRA": ["GABINETE GAMER LIAN LI A3-MATX WOOD EDITION - PRETO", ""], "GABINETE GAMER LIAN LI ATX A3 PRETO-MADEIRA": ["GABINETE GAMER LIAN LI A3-MATX WOOD EDITION - PRETO", ""], "HEADSET GAMER LOGITECH G G321 - PRETO": ["HEADSET GAMER LOGITECH G321 - PRETO", ""], "HEADSET GAMER LOGITECH G335 - AZUL-BRANCO": ["HEADSET GAMER LOGITECH G335 - BRANCO E AZUL", ""], "HEADSET GAMER LOGITECH G335 - BRANCO-AZUL": ["HEADSET GAMER LOGITECH G335 - BRANCO E AZUL", ""], "HEADSET LOGITECH G435 - ROXO": ["HEADSET GAMER LOGITECH G435 - ROXO", ""], "HEADSET GAMER LOGITECH G435 - ROXO COM AZUL": ["HEADSET GAMER LOGITECH G435 - ROXO", "\"Roxo com azul\": pode ser o mesmo G435 roxo. Confirme."], "HEADSET GAMER REDRAGON PANDORA 2 -  H350RGB-1": ["HEADSET GAMER REDRAGON PANDORA 2 H350RGB-1", ""], "Kit Suporte GPU Vertical Lian Li Preto 4 Slots RGB para Gabinetes LANCOOL, O11, O11 Mini e Vector V100 VG4-5-V4X": ["SUPORTE GPU VERTICAL LIAN LI VG4-5-V4X - PRETO", ""], "MOUSE E TECLADO REDRAGON S107": ["KIT MOUSE E TECLADO REDRAGON S107", ""], "Mouse Gamer Corsair M75 Air Bluetooth - Preto (CH-931D100-Na)": ["MOUSE GAMER CORSAIR M75 AIR - PRETO", "M75 Air (sem fio) é outro modelo do M75. Confirme."], "MOUSE GAMER CORSAIR SMICITAR - PRETO": ["MOUSE GAMER CORSAIR SCIMITAR - PRETO", ""], "MOUSE GAMER REDRAGON GRIFFIN M607 - BRANCO": ["MOUSE GAMER REDRAGON GRIFFIN M607W - BRANCO", ""], "Mouse Gamer Redragon Impact 12400 DPI Polling Rate 1000Hz Ajuste de Peso Preto M908": ["MOUSE GAMER REDRAGON M908 IMPACT - PRETO", ""], "Mouse Gamer Redragon M908 Impact - Preto": ["MOUSE GAMER REDRAGON M908 IMPACT - PRETO", ""], "MOUSE PARA JOGO REDRAGON IMPACT M908 PRETO": ["MOUSE GAMER REDRAGON M908 IMPACT - PRETO", ""], "Redragon Mouse M908 Impact RGB LED MMO com botões laterais Mouse para jogos com fio óptico com 12.400DPI": ["MOUSE GAMER REDRAGON M908 IMPACT - PRETO", ""], "Redragon Mouse M908 Impact RGB LED MMO com botões laterais Mouse para jogos com fio óptico com 12.400DPI, alta precisão, 20 botões programáveis para mouse": ["MOUSE GAMER REDRAGON M908 IMPACT - PRETO", ""], "MOUSE PARA JOGOS REDRAGON K1NG RGB ROSA M724P-1K": ["MOUSE GAMER REDRAGON M724P - ROSA", ""], "MOUSE REDRAGON KING M724P 12400 DPI USB-C - BRANCO": ["MOUSE GAMER REDRAGON M724P - BRANCO", ""], "MOUSE GAMER REDRAGON M913 IMPACT - PRETO": ["MOUSE GAMER REDRAGON M913 IMPACT ELITE - PRETO", "Escrito sem \"Elite\". Confirme se é o mesmo M913 Impact Elite."], "MOUSE GAMER REDRAGON M916 PRO - ROSA": ["MOUSE GAMER REDRAGON KING PRO M916 1K - ROSA", ""], "MOUSE GAMER REDRAGON M916 PRO 1K - ROSA": ["MOUSE GAMER REDRAGON KING PRO M916 1K - ROSA", ""], "MOUSE GAMER REDRAGON M916 PRO ROSA - 1K": ["MOUSE GAMER REDRAGON KING PRO M916 1K - ROSA", ""], "MOUSE GAMER REDRAGON KING PRO - ROSA": ["MOUSE GAMER REDRAGON KING PRO M916 1K - ROSA", "Sem o modelo. Pode ser o M916 Pro 1K ou o M916P sem fio."], "MOUSE GAMER REDRAGON M916P PRO - ROSA": ["MOUSE GAMER REDRAGON KING PRO M916P SEM FIO - ROSA", "M916P (sem fio) pode ser outro modelo do M916 Pro 1K. Confirme."], "MOUSE REDRAGON KING PRO ROSA M916-P": ["MOUSE GAMER REDRAGON KING PRO M916P SEM FIO - ROSA", "M916P (sem fio) pode ser outro modelo do M916 Pro 1K. Confirme."], "MOUSE SEM FIO REDRAGON KING PRO WIRELESS RGB ROSA M916P-PRO": ["MOUSE GAMER REDRAGON KING PRO M916P SEM FIO - ROSA", "M916P (sem fio) pode ser outro modelo do M916 Pro 1K. Confirme."], "MOUSEPAD GAMER REDRAGON SUZAKU": ["MOUSEPAD GAMER REDRAGON SUZAKU - PRETO", ""], "MOUSEPAD REDRAGON SUZAKU": ["MOUSEPAD GAMER REDRAGON SUZAKU - PRETO", ""], "MOUSEPAD REDRAGON SUZAKU - PRETO": ["MOUSEPAD GAMER REDRAGON SUZAKU - PRETO", ""], "MOUSEPAD REDRAGON XEON": ["MOUSEPAD GAMER REDRAGON XEON", ""], "SUPORTE GAMER REDRAGON HA300 - PRETO": ["SUPORTE PARA HEADSET REDRAGON HA300 - PRETO", ""], "SUPORTE HEADSET REDRAGON HA300 - PRETO": ["SUPORTE PARA HEADSET REDRAGON HA300 - PRETO", ""], "SUPORTE PARA HEADSET SCEPTER RGB PRO PRETO": ["SUPORTE PARA HEADSET REDRAGON HA300 - PRETO", "O Scepter Pro RGB da Redragon é o HA300. Confirme."], "TECLADO REDRAGON MECÂNICO 585 DITI - PRETO": ["TECLADO GAMER REDRAGON DITI K585 - PRETO", ""]};
+var _unifNomes=[],_unifEdit={},_unifOk={},_unifBusca='',_unifSo=false;
+function _unifSet(i,v){_unifEdit[_unifNomes[i]]=v;_unifResumo();}
+function _unifMarca(i,v){_unifOk[_unifNomes[i]]=v;_unifResumo();}
+function _unifAlvo(n){return _unifEdit[n]!==undefined?_unifEdit[n]:(_FC_UNIF[n]&&_FC_UNIF[n][0].indexOf('CONFERIR')!==0?_FC_UNIF[n][0]:n);}
+function _unifMarcado(n){return _unifOk[n]!==undefined?_unifOk[n]:!(_FC_UNIF[n]&&_FC_UNIF[n][1]);}
+function _unifTrocas(){
+  var t={};_pLista().forEach(function(o){var a=String(_unifAlvo(o.n)||'').trim();if(_unifMarcado(o.n)&&a&&a!==o.n)t[o.n]=a;});return t;
+}
+function _unifResumo(){
+  var t=_unifTrocas(),ks=Object.keys(t),nv=0,lista=_pLista(),depois={};
+  lista.forEach(function(o){if(t[o.n])nv+=o.q;depois[t[o.n]||o.n]=1;});
+  var el=document.getElementById('unif-res');
+  if(el)el.innerHTML='<b style="color:var(--ouro)">'+ks.length+'</b> nome'+(ks.length!==1?'s':'')+' vão mudar em <b style="color:var(--ouro)">'+nv+'</b> venda'+(nv!==1?'s':'')+' · de '+lista.length+' para <b style="color:var(--grn)">'+Object.keys(depois).length+'</b> produtos';
+}
+function pUnificar(){
+  if(_isFuncionario()){_bloqueadoFunc();return;}
+  var pl={};(DB.vnd||[]).forEach(function(v){var n=String(v.produto||'').trim();if(!n)return;pl[n]=pl[n]||{};pl[n][v.plat]=(pl[n][v.plat]||0)+1;});
+  var lista=_pLista(),b=_pNorm(_unifBusca);
+  _unifNomes=lista.map(function(o){return o.n;});
+  var h='<div class="sec">🧩 UNIFICAR PRODUTOS — UM NOME PARA CADA PRODUTO</div>';
+  h+='<div class="panel" style="margin-bottom:12px;padding:14px 16px;font-size:12px;color:var(--t2);line-height:1.6">';
+  h+='Cada linha é um nome usado nas vendas. Em <b>Nome certo</b> fica a sugestão; mude se quiser. Só as linhas <b>marcadas</b> mudam.<br>';
+  h+='As linhas com <span style="color:var(--amb)">⚠ conferir</span> começam desmarcadas: veja o aviso e marque se estiver certo.<br>';
+  h+='Muda <b>só o nome do produto</b> nessas vendas. Valores, datas e margens não mudam. Antes, o aparelho guarda uma cópia dos nomes antigos.</div>';
+  h+='<div class="panel" style="margin-bottom:12px;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">';
+  h+='<div id="unif-res" style="font-size:13px"></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">';
+  h+='<input id="unif-b" placeholder="Buscar produto..." value="'+_escH(_unifBusca)+'" oninput="_unifBusca=this.value;pUnificar();var e=document.getElementById(\'unif-b\');e.focus();e.setSelectionRange(e.value.length,e.value.length)" style="background:var(--w2);color:var(--t);border:1px solid var(--bdr2);border-radius:6px;padding:7px 9px;font-size:12px;width:200px">';
+  h+='<label style="font-size:12px;display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" '+(_unifSo?'checked':'')+' onchange="_unifSo=this.checked;pUnificar()">só os que mudam</label>';
+  h+='<button class="btn btnp" onclick="_unifAplicar()">✔ Aplicar unificação</button></div></div>';
+  h+='<div class="panel"><div class="tw"><table><thead><tr><th class="tc">MUDAR?</th><th>NOME USADO NAS VENDAS</th><th class="tc">VENDAS</th><th>NOME CERTO</th></tr></thead><tbody>';
+  lista.forEach(function(o,i){
+    var alvo=_unifAlvo(o.n),av=_FC_UNIF[o.n]&&_FC_UNIF[o.n][1],muda=String(alvo).trim()!==o.n;
+    if(b&&_pNorm(o.n+' '+alvo).indexOf(b)<0)return;
+    if(_unifSo&&!muda)return;
+    var onde=Object.keys(pl[o.n]||{}).map(function(p){return p+' '+pl[o.n][p];}).join(' · ');
+    h+='<tr><td class="tc"><input type="checkbox" '+(_unifMarcado(o.n)?'checked':'')+' onchange="_unifMarca('+i+',this.checked)"></td>';
+    h+='<td style="max-width:360px"><div style="white-space:normal;'+(muda?'color:var(--t3)':'')+'">'+_escH(o.n)+'</div><div style="font-size:10px;color:var(--t3)">'+_escH(onde)+'</div>'+(av?'<div style="font-size:11px;color:var(--amb);white-space:normal">⚠ conferir: '+_escH(av)+'</div>':'')+'</td>';
+    h+='<td class="tc">'+o.q+'</td>';
+    h+='<td><input value="'+_escH(alvo)+'" oninput="_unifSet('+i+',this.value)" style="background:var(--w2);color:var(--t);border:1px solid var(--bdr2);border-radius:6px;padding:7px 9px;font-size:12px;width:100%;min-width:260px;'+(muda?'color:var(--grn);font-weight:600':'')+'"></td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+  setPage(h);_unifResumo();
+}
+function _unifAplicar(){
+  var t=_unifTrocas(),ks=Object.keys(t);
+  if(!ks.length){_mostrarNotif('Nada para mudar','Nenhuma linha marcada com nome diferente.','');return;}
+  var nv=(DB.vnd||[]).filter(function(v){return t[String(v.produto||'').trim()];}).length;
+  abrirM('Aplicar unificação','<div style="font-size:13px;line-height:1.7">Vão mudar <b>'+ks.length+'</b> nomes em <b>'+nv+'</b> vendas.<br>Só o nome do produto muda. Valores, datas e margens ficam iguais.<br>Antes, este aparelho guarda uma cópia dos nomes antigos.<br><br>Feche formulários abertos nos outros aparelhos antes de aplicar.</div>',function(){
+    if(!_zgPodeSalvar())return;
+    var antes={};(DB.vnd||[]).forEach(function(v){var n=String(v.produto||'').trim();if(t[n]){antes[v.id]=v.produto;v.produto=t[n];}});
+    try{localStorage.setItem('zfc_antes_unificar_'+Date.now(),JSON.stringify(antes));}catch(e){}
+    _unifEdit={};_unifOk={};
+    save();fecharM();pUnificar();
+    _mostrarNotif('✅ Produtos unificados',Object.keys(antes).length+' vendas com o nome certo','grn');
+  },false,'Aplicar');
+}
+
+// Relatório de vendas por produto (todas as plataformas e o site): o que mais vende, onde, e se dá lucro.
+// Lucro de cada venda = venda − custo − taxas e frete − impostos − custo operacional (o mesmo do FC).
+var _campOrd='q',_campAberto={},_campLista=[];
+function campOrd(k){_campOrd=k;pMKT();}
+function campAbre(i){var n=_campLista[i];if(n===undefined)return;_campAberto[n]=!_campAberto[n];pMKT();}
+function calcProdutos(){
+  var r={};
+  (DB.vnd||[]).forEach(function(v){
+    var n=String(v.produto||'').trim()||'(sem nome)',q=Number(v.qtd)||1,pl=v.plat||'—';
+    var o=r[n]=r[n]||{n:n,q:0,ped:0,fat:0,luc:0,cmv:0,tx:0,imp:0,co:0,pend:0,plats:{}};
+    var p=o.plats[pl]=o.plats[pl]||{q:0,ped:0,fat:0,luc:0,cmv:0,tx:0,imp:0,co:0,pend:0};
+    [o,p].forEach(function(x){x.q+=q;x.ped++;x.fat+=Number(v.venda)||0;x.luc+=Number(v.lucro)||0;x.cmv+=Number(v.cmv)||0;x.tx+=Number(v.taxas)||0;x.imp+=Number(v.imp)||0;x.co+=Number(v.co)||0;if(_pedidoPendente(v))x.pend++;});
+  });
+  return Object.keys(r).map(function(k){return r[k];});
+}
+function _campeoes(){
+  var ps=calcProdutos();if(!ps.length)return '';
+  var PL=['MERCADO LIVRE','AMAZON','SHOPEE','TIKTOK SHOP','SITE ZYNTRA'],AB={'MERCADO LIVRE':'ML','AMAZON':'AMZ','SHOPEE':'SHP','TIKTOK SHOP':'TIK','SITE ZYNTRA':'SITE'};
+  var mg=function(o){return o.fat>0?o.luc/o.fat*100:0;};
+  var cm=function(m){return m>=40?'grn':m>=20?'amb':'red';};
+  var pct=function(m){return m.toFixed(1).replace('.',',')+'%';};
+  var ord={q:function(a,b){return b.q-a.q||b.fat-a.fat;},luc:function(a,b){return b.luc-a.luc;},mg:function(a,b){return mg(b)-mg(a)||b.q-a.q;}};
+  var porQ=ps.slice().sort(ord.q),porL=ps.slice().sort(ord.luc),porM=ps.filter(function(o){return o.ped>=3;}).sort(ord.mg);
+  var prej=ps.filter(function(o){return o.luc<0;}),pend=ps.reduce(function(a,o){return a+o.pend;},0);
+  var melhorPl=function(o,campo){var best=null;Object.keys(o.plats).forEach(function(p){var x=o.plats[p],v=campo==='mg'?(x.fat>0?x.luc/x.fat*100:-1e9):x[campo];if(!best||v>best.v)best={p:p,v:v};});return best;};
+  var card=function(rot,o,txt,cor){return '<div class="card hl"'+(cor?' style="border-left:4px solid '+cor+'"':'')+'><div class="lbl">'+rot+'</div><div style="font-size:13px;font-weight:700;color:var(--t);margin-top:6px;white-space:normal">'+(o?_escH(o.n):'—')+'</div><div class="sub" style="margin-top:4px">'+(o?txt(o):'')+'</div></div>';};
+  var h='<div class="sec">🏆 RELATÓRIO DE VENDAS POR PRODUTO — TODAS AS PLATAFORMAS E O SITE</div>';
+  h+='<div class="g4" style="margin-bottom:10px">';
+  h+=card('🥇 Mais vendido',porQ[0],function(o){var b=melhorPl(o,'q');return o.q+' unid. · vende mais em '+b.p+' ('+b.v+')';},'var(--ouro)');
+  h+=card('💰 Maior lucro',porL[0],function(o){var b=melhorPl(o,'luc');return R(o.luc)+' · margem '+pct(mg(o))+' · lucra mais em '+b.p;},'var(--grn)');
+  h+=card('📈 Maior margem (3+ vendas)',porM[0],function(o){var b=melhorPl(o,'mg');return pct(mg(o))+' no geral · melhor em '+b.p+' ('+pct(b.v)+')';},'#8cc5c7');
+  h+='<div class="card hl" style="border-left:4px solid var(--red)"><div class="lbl">⚠ Com prejuízo</div><div class="val '+(prej.length?'red':'grn')+'" style="margin-top:6px">'+prej.length+' produto'+(prej.length!==1?'s':'')+'</div><div class="sub">'+(prej.length?'lucro total negativo: veja em vermelho no ranking':'nenhum produto com prejuízo no total')+'</div></div>';
+  h+='</div>';
+  if(pend)h+='<div class="panel" style="margin-bottom:10px;padding:10px 14px;font-size:12px;color:var(--amb)">⚠ '+pend+' venda'+(pend!==1?'s estão':' está')+' sem custo ou sem taxa preenchidos (as amarelas em Vendas). O lucro delas aparece maior do que é: preencha para o relatório ficar certo.</div>';
+  var rot={q:'Mais vendidos',luc:'Maior lucro',mg:'Maior margem'};
+  h+='<div class="panel" style="margin-bottom:14px"><div class="ph" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><div class="pt">Ranking de produtos · toque num produto para ver cada plataforma</div><div style="display:flex;gap:6px;flex-wrap:wrap">';
+  ['q','luc','mg'].forEach(function(k){h+='<button class="btn" onclick="campOrd(\''+k+'\')" style="'+(_campOrd===k?'background:var(--gl);border-color:var(--glb);color:var(--ouro);font-weight:700':'')+'">'+rot[k]+'</button>';});
+  h+='</div></div><div class="tw"><table><thead><tr><th class="tc">#</th><th>PRODUTO</th><th class="tr">UNID.</th>';
+  PL.forEach(function(p){h+='<th class="tr" title="'+p+'">'+AB[p]+'</th>';});
+  h+='<th class="tr">RECEITA</th><th class="tr">LUCRO</th><th class="tr">MARGEM</th><th>ONDE LUCRA MAIS</th></tr></thead><tbody>';
+  var lista=ps.slice().sort(ord[_campOrd]||ord.q);_campLista=lista.map(function(o){return o.n;});
+  lista.forEach(function(o,i){
+    var aberto=!!_campAberto[o.n],top=melhorPl(o,'q'),bl=melhorPl(o,'luc'),neg=o.luc<0;
+    h+='<tr style="cursor:pointer;'+(neg?'background:rgba(239,68,68,.08)':'')+'" onclick="campAbre('+i+')"><td class="tc" style="color:var(--t3)">'+(i+1)+'</td><td style="max-width:300px;white-space:normal;font-weight:600">'+(aberto?'▾ ':'▸ ')+_escH(o.n)+(o.pend?' <span title="vendas sem custo ou taxa" style="color:var(--amb);font-size:11px">⚠'+o.pend+'</span>':'')+'</td><td class="tr" style="font-weight:800;color:var(--ouro)">'+o.q+'</td>';
+    PL.forEach(function(p){var x=o.plats[p];h+='<td class="tr" style="'+(x&&top&&p===top.p?'font-weight:800;color:var(--t)':'color:var(--t3)')+'">'+(x?x.q:'—')+'</td>';});
+    h+='<td class="tr gld">'+R(o.fat)+'</td><td class="tr '+(neg?'red':'grn')+'" style="font-weight:700">'+R(o.luc)+'</td><td class="tr '+cm(mg(o))+'">'+pct(mg(o))+'</td>';
+    h+='<td style="font-size:11px;white-space:nowrap">'+(bl?_escH(bl.p):'—')+'</td></tr>';
+    if(!aberto)return;
+    h+='<tr><td></td><td colspan="'+(PL.length+6)+'" style="padding:6px 0 12px"><div class="tw"><table style="font-size:11px"><thead><tr><th>PLATAFORMA</th><th class="tr">UNID.</th><th class="tr">PEDIDOS</th><th class="tr">RECEITA</th><th class="tr">CUSTO</th><th class="tr">TAXAS+FRETE</th><th class="tr">IMPOSTOS</th><th class="tr">CUSTO OP.</th><th class="tr">LUCRO</th><th class="tr">MARGEM</th><th class="tr">LUCRO/UNID.</th></tr></thead><tbody>';
+    var linhas=Object.keys(o.plats).sort(function(a,b){return o.plats[b].q-o.plats[a].q||o.plats[b].luc-o.plats[a].luc;});
+    linhas.concat(['TOTAL']).forEach(function(p){
+      var x=p==='TOTAL'?o:o.plats[p],m=x.fat>0?x.luc/x.fat*100:0,t=p==='TOTAL';
+      h+='<tr style="'+(t?'font-weight:800;border-top:1px solid var(--bdr2)':'')+'"><td>'+(t?'TOTAL':'<span class="pill '+mpcls(p)+'">'+_escH(p)+'</span>')+(x.pend?' <span style="color:var(--amb)">⚠'+x.pend+'</span>':'')+'</td><td class="tr" style="font-weight:700">'+x.q+'</td><td class="tr">'+x.ped+'</td>';
+      h+='<td class="tr gld">'+R(x.fat)+'</td><td class="tr red">'+R(x.cmv)+'</td><td class="tr amb">'+R(x.tx)+'</td><td class="tr">'+R(x.imp)+'</td><td class="tr">'+R(x.co)+'</td>';
+      h+='<td class="tr '+(x.luc>=0?'grn':'red')+'" style="font-weight:700">'+R(x.luc)+'</td><td class="tr '+cm(m)+'">'+pct(m)+'</td><td class="tr">'+R(x.q?x.luc/x.q:0)+'</td></tr>';
+    });
+    h+='</tbody></table></div><div style="font-size:10px;color:var(--t3);margin-top:4px">Lucro = venda − custo − taxas e frete − impostos − custo operacional, como em cada venda do FC.</div></td></tr>';
+  });
+  h+='</tbody></table></div></div>';
+  return h;
+}
 function modalVND(mes){
   var d=new Date(),dia=String(d.getDate()).padStart(2,'0'),m=String(mes).padStart(2,'0');var dd=dia+'/'+m+'/'+d.getFullYear();
   abrirM('Novo Pedido — '+MFULL[mes-1]+' 2026',
@@ -1838,9 +2020,10 @@ function modalVND(mes){
     save();badges();fecharM();pVND(mes);
   },true);
   _escondeCustosVenda('nv');
+  _pAuto('nv-pr');
 }
 function calcV(){try{var cmv=pfR(document.getElementById('nv-cmv').value),v=pfR(document.getElementById('nv-v').value),tx=pfR(document.getElementById('nv-tx').value),imp=pfR(document.getElementById('nv-imp').value),co=pfR(document.getElementById('nv-co').value),luc=v-cmv-tx-imp-co,mg=v>0?luc/v*100:0,roi=cmv>0?luc/cmv*100:0,cmvp=v>0?cmv/v*100:0;var el=document.getElementById('cv-luc');el.textContent=R(luc);el.className='cv '+(luc>=0?'grn':'red');var em=document.getElementById('cv-mg');em.textContent=mg.toFixed(1)+'%';em.className='cv '+(mg>=30?'grn':mg>=15?'amb':'red');document.getElementById('cv-roi').textContent=roi.toFixed(0)+'%';document.getElementById('cv-cmvp').textContent=cmvp.toFixed(1)+'%';}catch(e){}}
-function editVND(id,mes){var p=DB.vnd.find(function(x){return x.id===id;});if(!p)return;abrirM('Editar Pedido','<div class="fg f3"><div><label>Data Venda</label><input id="ev-dv" value="'+p.dv+'"></div><div><label>Data Envio</label><input id="ev-de" value="'+p.de+'"></div><div><label>Plataforma</label><select id="ev-p">'+MPS.map(function(m2){return '<option'+(m2===p.plat?' selected':'')+'>'+m2+'</option>';}).join('')+'</select></div><div style="grid-column:1/-1"><label>Produto</label><input id="ev-pr" value="'+p.produto+'"></div><div style="grid-column:1/-1"><label>Nº Pedido</label><input id="ev-ped" value="'+p.pedido+'"></div><div><label>Quantidade (unid.)</label><input id="ev-qtd" type="number" step="1" min="1" value="'+(p.qtd||1)+'"></div><div><label>CMV (R$)</label><input id="ev-cmv" type="text" inputmode="decimal" value="'+N(p.cmv)+'" oninput="calcEV()"></div><div><label>Valor Venda (R$)</label><input id="ev-v" type="text" inputmode="decimal" value="'+N(p.venda)+'" oninput="calcEV()"></div><div><label>Taxas+Fretes (R$)</label><input id="ev-tx" type="text" inputmode="decimal" value="'+N(p.taxas)+'" oninput="calcEV()"></div><div><label>Impostos (R$)</label><input id="ev-imp" type="text" inputmode="decimal" value="'+N(p.imp||0)+'" oninput="calcEV()"></div><div><label>Custos Op. (R$)</label><input id="ev-co" type="text" inputmode="decimal" value="'+N(p.co||0)+'" oninput="calcEV()"></div><div><label>Lucro Calculado</label><input id="ev-luc" readonly></div></div>',function(){p.dv=document.getElementById('ev-dv').value;p.de=document.getElementById('ev-de').value;p.plat=document.getElementById('ev-p').value;p.produto=document.getElementById('ev-pr').value;p.pedido=document.getElementById('ev-ped').value;p.qtd=parseInt(document.getElementById('ev-qtd').value)||1;p.cmv=pfR(document.getElementById('ev-cmv').value);p.venda=pfR(document.getElementById('ev-v').value);p.taxas=pfR(document.getElementById('ev-tx').value);p.imp=pfR(document.getElementById('ev-imp').value);p.co=pfR(document.getElementById('ev-co').value);p.lucro=p.venda-p.cmv-p.taxas-p.imp-p.co;p.margem=p.venda>0?p.lucro/p.venda*100:0;p.roi=p.cmv>0?p.lucro/p.cmv*100:0;save();badges();fecharM();pVND(mes);},true);setTimeout(calcEV,50);_escondeCustosVenda('ev');}
+function editVND(id,mes){var p=DB.vnd.find(function(x){return x.id===id;});if(!p)return;abrirM('Editar Pedido','<div class="fg f3"><div><label>Data Venda</label><input id="ev-dv" value="'+p.dv+'"></div><div><label>Data Envio</label><input id="ev-de" value="'+p.de+'"></div><div><label>Plataforma</label><select id="ev-p">'+MPS.map(function(m2){return '<option'+(m2===p.plat?' selected':'')+'>'+m2+'</option>';}).join('')+'</select></div><div style="grid-column:1/-1"><label>Produto</label><input id="ev-pr" value="'+p.produto+'"></div><div style="grid-column:1/-1"><label>Nº Pedido</label><input id="ev-ped" value="'+p.pedido+'"></div><div><label>Quantidade (unid.)</label><input id="ev-qtd" type="number" step="1" min="1" value="'+(p.qtd||1)+'"></div><div><label>CMV (R$)</label><input id="ev-cmv" type="text" inputmode="decimal" value="'+N(p.cmv)+'" oninput="calcEV()"></div><div><label>Valor Venda (R$)</label><input id="ev-v" type="text" inputmode="decimal" value="'+N(p.venda)+'" oninput="calcEV()"></div><div><label>Taxas+Fretes (R$)</label><input id="ev-tx" type="text" inputmode="decimal" value="'+N(p.taxas)+'" oninput="calcEV()"></div><div><label>Impostos (R$)</label><input id="ev-imp" type="text" inputmode="decimal" value="'+N(p.imp||0)+'" oninput="calcEV()"></div><div><label>Custos Op. (R$)</label><input id="ev-co" type="text" inputmode="decimal" value="'+N(p.co||0)+'" oninput="calcEV()"></div><div><label>Lucro Calculado</label><input id="ev-luc" readonly></div></div>',function(){p.dv=document.getElementById('ev-dv').value;p.de=document.getElementById('ev-de').value;p.plat=document.getElementById('ev-p').value;p.produto=document.getElementById('ev-pr').value;p.pedido=document.getElementById('ev-ped').value;p.qtd=parseInt(document.getElementById('ev-qtd').value)||1;p.cmv=pfR(document.getElementById('ev-cmv').value);p.venda=pfR(document.getElementById('ev-v').value);p.taxas=pfR(document.getElementById('ev-tx').value);p.imp=pfR(document.getElementById('ev-imp').value);p.co=pfR(document.getElementById('ev-co').value);p.lucro=p.venda-p.cmv-p.taxas-p.imp-p.co;p.margem=p.venda>0?p.lucro/p.venda*100:0;p.roi=p.cmv>0?p.lucro/p.cmv*100:0;save();badges();fecharM();pVND(mes);},true);setTimeout(calcEV,50);_escondeCustosVenda('ev');_pAuto('ev-pr');}
 // Quem não tem "Vendas — custo, taxas e lucro" lança só produto, pedido, quantidade e
 // valor: os campos de custo/lucro somem do formulário (o servidor também não aceita).
 function _escondeCustosVenda(pref){
@@ -1933,7 +2116,7 @@ function pMKT(){
   if(!_paginaPermitida('mkt')){_bloqueadoFunc();return;}
   var mp=calcMP();
   var ativos=Object.keys(mp).filter(function(k){return mp[k].n>0;});
-  var h='<div class="sec">🌐 DESEMPENHO POR MARKETPLACE — TODOS OS MESES</div>';
+  var h=_campeoes()+'<div class="sec">🌐 DESEMPENHO POR MARKETPLACE — TODOS OS MESES</div>';
   h+='<div class="g3" style="margin-bottom:10px">';
   ativos.forEach(function(pl){
     var d=mp[pl];var mg=d.fat>0?d.luc/d.fat*100:0;
@@ -2009,11 +2192,11 @@ function pMKT(){
     var d=mp[pl];var top=Object.entries(d.prods).sort(function(a,b){return b[1].fat-a[1].fat;});
     h+='<div class="sec">🏆 TOP PRODUTOS — '+pl+'</div>';
     h+='<div class="panel"><div class="ph"><div class="pt">Análise por Produto</div></div><div class="tw"><table>';
-    h+='<thead><tr><th>PRODUTO</th><th class="tr">QTD</th><th class="tr">RECEITA</th><th class="tr">CMV</th><th class="tr">TAXAS</th><th class="tr">LUCRO</th><th class="tr">MARGEM%</th></tr></thead><tbody>';
+    h+='<thead><tr><th>PRODUTO</th><th class="tr">UNID.</th><th class="tr">PEDIDOS</th><th class="tr">RECEITA</th><th class="tr">CMV</th><th class="tr">TAXAS</th><th class="tr">LUCRO</th><th class="tr">MARGEM%</th></tr></thead><tbody>';
     top.forEach(function(e){
       var pr=e[0],v=e[1],mg=v.fat>0?v.luc/v.fat*100:0;
-      h+='<tr><td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+pr+'">'+pr+'</td>';
-      h+='<td class="tr">'+v.n+'</td><td class="tr gld" style="font-weight:600">'+R(v.fat)+'</td><td class="tr red">'+R(v.cmv)+'</td><td class="tr amb">'+R(v.tx)+'</td><td class="tr grn" style="font-weight:700">'+R(v.luc)+'</td>';
+      h+='<tr><td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+_escH(pr)+'">'+_escH(pr)+'</td>';
+      h+='<td class="tr" style="font-weight:700">'+v.q+'</td><td class="tr" style="color:var(--t3)">'+v.n+'</td><td class="tr gld" style="font-weight:600">'+R(v.fat)+'</td><td class="tr red">'+R(v.cmv)+'</td><td class="tr amb">'+R(v.tx)+'</td><td class="tr grn" style="font-weight:700">'+R(v.luc)+'</td>';
       h+='<td class="tr '+(mg>=40?'grn':mg>=20?'amb':'red')+'">'+mg.toFixed(2)+'%</td></tr>';
     });
     h+='</tbody></table></div></div>';
