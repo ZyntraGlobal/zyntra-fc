@@ -249,6 +249,12 @@ tfoot td{font-weight:700;border-top:1px solid var(--bdr2);border-bottom:none!imp
 
 .pauto{position:fixed;z-index:10050;display:none;max-height:280px;overflow:auto;background:var(--w2);border:1px solid var(--glb);border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.55);margin-top:2px}.pauto div{display:flex;justify-content:space-between;gap:10px;padding:8px 11px;font-size:12px;cursor:pointer;border-bottom:1px solid var(--bdr)}.pauto div:last-child{border-bottom:0}.pauto div:hover,.pauto div.on{background:var(--gl)}.pdica{font-size:11px;margin-top:4px;min-height:14px}
 table td.zcamp,table th.zcamp{white-space:normal!important;min-width:240px;max-width:320px;word-break:break-word;position:sticky;left:0;z-index:2;background:var(--w2)}table th.zcamp{z-index:3;background:#1c1030!important}@media (max-width:768px){table td.zcamp,table th.zcamp{min-width:150px!important;max-width:150px!important;font-size:11px;line-height:1.3;box-shadow:4px 0 8px -4px rgba(0,0,0,.6)}}
+/* Seletor de ano (14/12/2026) */
+.anosel{display:inline-flex;align-items:center;gap:4px;background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.45);border-radius:20px;padding:2px 4px 2px 10px;font-size:11px;font-weight:700;color:#e2ccff;white-space:nowrap}
+.anosel select{background:transparent;color:#e2ccff;border:0;font-weight:800;font-size:12px;cursor:pointer;outline:0;padding:2px 2px}
+.anosel select option{background:#1a0f22;color:#fff}
+#ano-aviso{background:linear-gradient(90deg,rgba(255,170,0,.16),rgba(255,170,0,.05));border-bottom:1px solid rgba(255,170,0,.4);color:#ffd88a;font-size:12.5px;padding:7px 16px}
+#ano-aviso a{color:#fff;text-decoration:underline;cursor:pointer;margin-left:8px;font-weight:700}
 </style>
 <style>@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}</style><style>@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}</style><style>@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}</style><script>
 // Pré-carrega dados do GitHub ANTES do app inicializar (síncrono)
@@ -502,7 +508,7 @@ input:focus,select:focus,textarea:focus{border-color:#a970ff!important;box-shado
 <nav class="sb">
   <div class="sb-logo">
     <div class="t1">ZYNTRA <em style="color:var(--ouro);font-style:normal">·</em> FC</div>
-    <div class="t2">Sistema Financeiro 2026</div>
+    <div class="t2" id="ano-t2">Sistema Financeiro 2026</div>
   </div>
 
   <div class="ni" id="ni-inicio" onclick="ir(&#39;inicio&#39;,0,this)"><span class="ico">🏠</span><span class="lbl">Início</span></div>
@@ -563,8 +569,9 @@ input:focus,select:focus,textarea:focus{border-color:#a970ff!important;box-shado
     <span id="tdate" style="font-size:11px;color:var(--t3);white-space:nowrap;margin-right:8px"></span>
     <span id="fs-status" onclick="fsStatusClick()" title="Clique para configurar o auto-save em arquivo local" style="font-size:10px;font-weight:600;padding:3px 9px;border-radius:20px;cursor:pointer;white-space:nowrap;background:rgba(160,156,146,.12);color:var(--t3);border:1px solid var(--bdr);margin-right:6px;transition:all .2s">💾 Configurar auto-save</span>
     <span id="btn-sync" onclick="forcarSincronizar()" title="Atualizar agora">🔄</span>
-    <span class="chip">Zyntra 2026</span>
+    <label class="anosel" title="Escolha o ano que quer ver">📅 <select id="ano-sel" onchange="trocarAno(this.value)"><option>2026</option></select></label>
   </div>
+  <div id="ano-aviso" style="display:none"></div>
   <div class="pg" id="pg"></div>
 </div>
 
@@ -582,6 +589,29 @@ input:focus,select:focus,textarea:focus{border-color:#a970ff!important;box-shado
 <script>
 var FRASES=["🔥 A diferença entre quem chega e quem desiste é a consistência.", "⚡ Dados não mentem. Decisões sem dados, sim.", "🚀 Cada pedido é um passo rumo ao próximo nível.", "🎯 Meta sem número é sonho. Com número, é plano.", "🏆 Quem conhece suas margens, controla seu futuro.", "💡 Lucro real começa com gestão real.", "📈 Pequenos ganhos consistentes constroem grandes impérios.", "⚔️ No mercado gamer, quem gerencia melhor, vende mais.", "💎 Controle seus números antes que eles controlem você.", "🌟 Excelência não é acidente. É o resultado de gestão inteligente."];
 var MFULL=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+// Virada de ano (14/12/2026): o FC mostra um ano por vez. Lançamento ou venda nova grava
+// o campo "ano" (o ano escolhido no seletor). Sem esse campo (tudo até a v64), vale o ano
+// escrito na data; sem data, 2026. Os dados de 2026 não são alterados.
+var ANO_INICIO=2026,_anoHoje=Math.max(new Date().getFullYear(),ANO_INICIO);
+var _anoSel=_anoHoje;
+function _anoReg(x){if(x&&Number(x.ano)>=2000)return Number(x.ano);var m=String((x&&(x.dv||x.data))||'').match(/(20\d\d)\s*$/);return m?Number(m[1]):ANO_INICIO;}
+var _anoCache={};
+function _anoFiltra(k){var a=(typeof DB!=='undefined'&&DB&&DB[k])||[],c=_anoCache[k];if(c&&c.a===a&&c.n===a.length&&c.y===_anoSel)return c.r;var r=a.filter(function(x){return _anoReg(x)===_anoSel;});_anoCache[k]={a:a,n:a.length,y:_anoSel,r:r};return r;}
+function FA(){return _anoFiltra('fc');}
+function VA(){return _anoFiltra('vnd');}
+function _anosDisp(){var s={};s[ANO_INICIO]=1;s[_anoHoje]=1;s[_anoSel]=1;if(new Date().getMonth()===11)s[_anoHoje+1]=1;try{(DB.fc||[]).concat(DB.vnd||[]).forEach(function(x){s[_anoReg(x)]=1;});}catch(e){}return Object.keys(s).map(Number).sort(function(a,b){return a-b;});}
+function _anoUI(){
+  var sel=document.getElementById('ano-sel');
+  if(sel){sel.innerHTML=_anosDisp().map(function(a){return '<option value="'+a+'"'+(a===_anoSel?' selected':'')+'>'+a+'</option>';}).join('');}
+  var t2=document.getElementById('ano-t2');if(t2)t2.textContent='Sistema Financeiro '+_anoSel;
+  var lg=document.getElementById('ano-login');if(lg)lg.textContent='Sistema Financeiro '+_anoHoje;
+  document.title='Zyntra — Fluxo de Caixa '+_anoSel;
+  var av=document.getElementById('ano-aviso');
+  if(av){var outro=_anoSel!==new Date().getFullYear();av.style.display=outro?'':'none';
+    av.innerHTML=outro?'📁 Você está vendo <b>'+_anoSel+'</b>. O que lançar aqui entra em '+_anoSel+'. <a onclick="trocarAno('+new Date().getFullYear()+')">Voltar para '+new Date().getFullYear()+'</a>':'';}
+}
+function trocarAno(a){a=Number(a);if(!(a>=ANO_INICIO))return;_anoSel=a;_anoUI();try{badges();}catch(e){}try{ir(_curTipo||'dash',_curMes,document.querySelector('.ni.on'));}catch(e){}}
+document.addEventListener('DOMContentLoaded',_anoUI);
 var TIPOS=['ENTRADA','SAÍDA','ESTOQUE','RETIRADA','IMPOSTOS','INVESTIMENTO','TRANSFERÊNCIA'];
 var CONTAS=['SICOOB','BTG PACTUAL','MERCADO PAGO','CRESOL','ITAÚ','C6 EMPRESAS','STARK BANK','BESTFY','PIX','ESPÉCIE','OUTRA CONTA'];
 var MPS=['MERCADO LIVRE','AMAZON','SHOPEE','TIKTOK SHOP','SITE ZYNTRA'];
@@ -1262,8 +1292,8 @@ function totVND(arr){
 
 // DRE dinâmico — calcula de DB.vnd e DB.fc
 function calcDRE(mes){
-  var vArr=mes?DB.vnd.filter(function(p){return p.mes===mes;}):DB.vnd;
-  var fArr=mes?DB.fc.filter(function(l){return l.mes===mes;}):DB.fc;
+  var vArr=mes?VA().filter(function(p){return p.mes===mes;}):VA();
+  var fArr=mes?FA().filter(function(l){return l.mes===mes;}):FA();
   var tv=totVND(vArr); var tf=totFC(fArr);
   var lbv=tv.fat-tv.cmv-tv.tx-tv.imp-tv.co;
   var lliq=lbv-tf.s-tf.imp;
@@ -1290,8 +1320,8 @@ function melhorMes(){
 // Dados de marketplace — dinâmico, TODOS os meses
 function calcMP(){
   var mp={};
-  for(var i=0;i<DB.vnd.length;i++){
-    var p=DB.vnd[i];
+  for(var i=0;i<VA().length;i++){
+    var p=VA()[i];
     if(!mp[p.plat])mp[p.plat]={fat:0,cmv:0,tx:0,luc:0,co:0,n:0,q:0,prods:{}};
     var d=mp[p.plat];
     d.fat+=p.venda;d.cmv+=p.cmv;d.tx+=p.taxas;d.luc+=p.lucro;d.co+=(p.co||0);d.n++;d.q+=(Number(p.qtd)||1);
@@ -1307,8 +1337,8 @@ function setPage(h){document.getElementById('pg').innerHTML=h;}
 function badges(){
   for(var m=1;m<=12;m++){
     var nf=0,nv=0,npend=0;
-    for(var i=0;i<DB.fc.length;i++)if(DB.fc[i].mes===m)nf++;
-    for(var i=0;i<DB.vnd.length;i++)if(DB.vnd[i].mes===m){nv++;if(_pedidoPendente(DB.vnd[i]))npend++;}
+    for(var i=0;i<FA().length;i++)if(FA()[i].mes===m)nf++;
+    for(var i=0;i<VA().length;i++)if(VA()[i].mes===m){nv++;if(_pedidoPendente(VA()[i]))npend++;}
     var ef=document.getElementById('b'+m);
     if(ef){ef.textContent=nf; ef.style.display=nf>0?'inline':'none';}
     var ev=document.getElementById('v'+m);
@@ -1393,8 +1423,8 @@ function ir(tipo,mes,el){
   if(tipo==='usuarios'&&_isFuncionario()){_bloqueadoFunc();document.getElementById('ptitle').textContent='Acesso Restrito';return;}
   if(!_paginaPermitida(tipo)){_bloqueadoFunc();document.getElementById('ptitle').textContent='Acesso Restrito';return;}
   _curTipo=tipo; _curMes=mes||0;
-  if(tipo==='fc'){document.getElementById('ptitle').textContent='Fluxo de Caixa — '+MFULL[mes-1]+' 2026';pFC(mes);}
-  else if(tipo==='vnd'){document.getElementById('ptitle').textContent='Vendas — '+MFULL[mes-1]+' 2026';pVND(mes);}
+  if(tipo==='fc'){document.getElementById('ptitle').textContent='Fluxo de Caixa — '+MFULL[mes-1]+' '+_anoSel+'';pFC(mes);}
+  else if(tipo==='vnd'){document.getElementById('ptitle').textContent='Vendas — '+MFULL[mes-1]+' '+_anoSel+'';pVND(mes);}
   else{document.getElementById('ptitle').textContent=TITULOS[tipo]||tipo;
     (FN_MAP[tipo]||function(){})();}
   document.querySelector('.pg').scrollTop=0;
@@ -1422,12 +1452,13 @@ function pDash(){
   var h='';
 
   // Descobre meses com dados
-  var _meses=[];for(var _mi=1;_mi<=12;_mi++){if(DB.vnd.some(function(p){return p.mes===_mi;})||DB.fc.some(function(l){return l.mes===_mi;}))_meses.push(_mi);}
+  var _meses=[];for(var _mi=1;_mi<=12;_mi++){if(VA().some(function(p){return p.mes===_mi;})||FA().some(function(l){return l.mes===_mi;}))_meses.push(_mi);}
 
   // Mês mais recente com dados
   var _mesAtual=_meses.length>0?_meses[_meses.length-1]:0;
   var DM=_mesAtual>0?calcDRE(_mesAtual):{lliq:0,fat:0,n:0,mg:0};
-  var _tf=totFC(DB.fc);
+  var _tf=totFC(FA());
+  var _tfAnt=(DB.fc||[]).filter(function(l){return _anoReg(l)<_anoSel;});var _saldoAnt=_tfAnt.length?totFC(_tfAnt).saldo:0;_tf.saldo+=_saldoAnt; // saldo de caixa continua de um ano para o outro
 
   // Status helper
   function cSt(v){return v>0?'cpositivo':v<0?'cnegativo':'catencao';}
@@ -1439,7 +1470,7 @@ function pDash(){
   // Card 1: Este Mês
   var _st1=cSt(DM.lliq);
   h+='<div class="c-card '+_st1+'">';
-  h+='<div class="c-lbl">📅 Este Mês — '+(_mesAtual>0?MFULL[_mesAtual-1]+' 2026':'—')+'</div>';
+  h+='<div class="c-lbl">📅 Este Mês — '+(_mesAtual>0?MFULL[_mesAtual-1]+' '+_anoSel+'':'—')+'</div>';
   h+='<div class="c-val '+_st1+'">'+(_mesAtual>0?R(DM.lliq):'—')+'</div>';
   h+='<div class="c-st '+_st1+'">'+(_mesAtual>0?cIco(DM.lliq):'Sem dados')+'</div>';
   h+='<div class="c-sub2">'+(_mesAtual>0?DM.n+' pedido'+(DM.n!==1?'s':'')+(DM.fat>0?' · Fat. '+R(DM.fat):''):'Nenhum lançamento')+'</div>';
@@ -1448,10 +1479,10 @@ function pDash(){
   // Card 2: Ano
   var _st2=cSt(D.lliq);
   var _subAno=D.n+' pedido'+(D.n!==1?'s':'');
-  if(_meses.length>1)_subAno+=' · '+MFULL[_meses[0]-1].slice(0,3)+'–'+MFULL[_meses[_meses.length-1]-1].slice(0,3)+' 2026';
-  else if(_meses.length===1)_subAno+=' · '+MFULL[_meses[0]-1]+' 2026';
+  if(_meses.length>1)_subAno+=' · '+MFULL[_meses[0]-1].slice(0,3)+'–'+MFULL[_meses[_meses.length-1]-1].slice(0,3)+' '+_anoSel+'';
+  else if(_meses.length===1)_subAno+=' · '+MFULL[_meses[0]-1]+' '+_anoSel+'';
   h+='<div class="c-card '+_st2+'">';
-  h+='<div class="c-lbl">📆 Ano 2026 — Acumulado</div>';
+  h+='<div class="c-lbl">📆 Ano '+_anoSel+' — Acumulado</div>';
   h+='<div class="c-val '+_st2+'">'+R(D.lliq)+'</div>';
   h+='<div class="c-st '+_st2+'">'+cIco(D.lliq)+'</div>';
   h+='<div class="c-sub2">'+_subAno+'</div>';
@@ -1463,7 +1494,7 @@ function pDash(){
   h+='<div class="c-lbl">🏦 Saldo de Caixa Real</div>';
   h+='<div class="c-val '+_st3+'">'+R(_tf.saldo)+'</div>';
   h+='<div class="c-st '+_st3+'">'+cIco(_tf.saldo)+'</div>';
-  h+='<div class="c-sub2">Ent. '+R(_tf.e)+' · Saí. '+R(_tf.s+_tf.est+_tf.ret+_tf.imp)+'</div>';
+  h+='<div class="c-sub2">Ent. '+R(_tf.e)+' · Saí. '+R(_tf.s+_tf.est+_tf.ret+_tf.imp)+(_saldoAnt?' · vindo de '+(_anoSel-1)+': '+R(_saldoAnt):'')+'</div>';
   h+='</div>';
 
   h+='</div>'; // /cockpit
@@ -1471,7 +1502,7 @@ function pDash(){
   // ── Detalhes do período ──
   h+='<div class="ck-div">Detalhes do Período</div>';
   h+='<div class="g4">';
-  var _subFat=D.n+' pedidos · '+(_meses.length>1?'Acumulado '+MFULL[_meses[0]-1].slice(0,3)+'–'+MFULL[_meses[_meses.length-1]-1].slice(0,3)+' 2026':(_meses.length===1?MFULL[_meses[0]-1]+' 2026':'2026'));
+  var _subFat=D.n+' pedidos · '+(_meses.length>1?'Acumulado '+MFULL[_meses[0]-1].slice(0,3)+'–'+MFULL[_meses[_meses.length-1]-1].slice(0,3)+' '+_anoSel+'':(_meses.length===1?MFULL[_meses[0]-1]+' '+_anoSel+'':''+_anoSel+''));
   h+=card('Faturamento Bruto',R(D.fat),'gld',_subFat,true);
   h+=card('Lucro Bruto Vendas',R(D.lbv),'grn',(D.fat>0?(D.lbv/D.fat*100).toFixed(2):0)+'% do faturamento');
   h+=card('Lucro Líquido Real',R(D.lliq),D.lliq>=0?'grn':'red','Após todas as despesas');
@@ -1496,9 +1527,9 @@ function pDash(){
   h+='<tr><td style="color:var(--t2)">(%) MARGEM LÍQUIDA REAL</td><td class="tr '+(D.mg>=0?'grn':'red')+'" style="font-weight:600">'+D.mg.toFixed(4)+'%</td></tr>';
   h+='<tr><td colspan="2" style="color:var(--t3);font-size:10px;padding:7px 10px 3px">── Informativo: saídas não operacionais ──</td></tr>';
   h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Investimentos/CAPEX</td><td class="tr" style="font-size:11px">'+R(D.inv)+'</td></tr>';
-  h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Pró-labore</td><td class="tr" style="font-size:11px">'+R(DB.fc.filter(function(l){return l.tipo==='RETIRADA'&&l.cat==='PRÓ-LABORE';}).reduce(function(a,l){return a+l.valor;},0))+'</td></tr>';
-  h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Distribuição de Lucros</td><td class="tr" style="font-size:11px">'+R(DB.fc.filter(function(l){return l.tipo==='RETIRADA'&&l.cat==='DISTRIBUIÇÃO DE LUCROS';}).reduce(function(a,l){return a+l.valor;},0))+'</td></tr>';
-  h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Retirada de Sócio</td><td class="tr blu" style="font-size:11px">'+R(DB.fc.filter(function(l){return l.tipo==='RETIRADA'&&l.cat==='RETIRADA DE SÓCIO';}).reduce(function(a,l){return a+l.valor;},0))+'</td></tr>';
+  h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Pró-labore</td><td class="tr" style="font-size:11px">'+R(FA().filter(function(l){return l.tipo==='RETIRADA'&&l.cat==='PRÓ-LABORE';}).reduce(function(a,l){return a+l.valor;},0))+'</td></tr>';
+  h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Distribuição de Lucros</td><td class="tr" style="font-size:11px">'+R(FA().filter(function(l){return l.tipo==='RETIRADA'&&l.cat==='DISTRIBUIÇÃO DE LUCROS';}).reduce(function(a,l){return a+l.valor;},0))+'</td></tr>';
+  h+='<tr><td style="padding-left:22px;color:var(--t3);font-size:11px">Retirada de Sócio</td><td class="tr blu" style="font-size:11px">'+R(FA().filter(function(l){return l.tipo==='RETIRADA'&&l.cat==='RETIRADA DE SÓCIO';}).reduce(function(a,l){return a+l.valor;},0))+'</td></tr>';
   h+='</tbody></table></div>';
 
   // KPIs
@@ -1632,7 +1663,7 @@ function pFC(mes,busca,filtTipo,filtConta){
   busca=busca||'';filtTipo=filtTipo||'';filtConta=filtConta||'';
   _filtroFC.busca=busca;_filtroFC.tipo=filtTipo;_filtroFC.conta=filtConta;
   var nm=MFULL[mes-1];
-  var total=DB.fc.filter(function(l){return l.mes===mes;});
+  var total=FA().filter(function(l){return l.mes===mes;});
   var lista=total.slice();
   if(busca)lista=lista.filter(function(l){return (l.desc+l.cat).toLowerCase().indexOf(busca.toLowerCase())>=0;});
   if(filtTipo)lista=lista.filter(function(l){return String(l.tipo).trim()===String(filtTipo).trim();});
@@ -1656,7 +1687,7 @@ function pFC(mes,busca,filtTipo,filtConta){
     h+=card('Total Entradas',R(t.e),'grn','');h+=card('Saídas Operacionais',R(t.s),'red','');h+=card('Compras Estoque',R(t.est),'amb','');h+=card('Saldo do Mês',R(t.saldo),t.saldo>=0?'grn':'red','');
     h+='</div>';
   }
-  h+='<div class="panel"><div class="ph"><div class="pt">FLUXO DE CAIXA — '+nm.toUpperCase()+' 2026</div>'+(_func?'':'<span style="font-size:10px;color:var(--t3)">'+lista.length+' lançamentos · Retiradas: '+R(t.ret)+' · Impostos: '+R(t.imp)+'</span>')+'</div>';
+  h+='<div class="panel"><div class="ph"><div class="pt">FLUXO DE CAIXA — '+nm.toUpperCase()+' '+_anoSel+'</div>'+(_func?'':'<span style="font-size:10px;color:var(--t3)">'+lista.length+' lançamentos · Retiradas: '+R(t.ret)+' · Impostos: '+R(t.imp)+'</span>')+'</div>';
   h+='<div class="ts tw"><table><thead><tr><th>DATA</th><th>TIPO</th><th>CATEGORIA</th><th>DESCRIÇÃO</th><th>CONTA</th><th class="tr">VALOR (R$)</th><th>RESP.</th><th>OBS.</th>'+(_func?'':'<th class="tr">SALDO (R$)</th>')+'<th></th></tr></thead><tbody>';
   if(lista.length===0){h+='<tr><td colspan="'+(_func?9:10)+'" class="empty">Nenhum lançamento em '+nm+'. Clique em + Novo Lançamento.</td></tr>';}
   else{
@@ -1693,11 +1724,11 @@ function pFC(mes,busca,filtTipo,filtConta){
 
 function modalFC(mes){
   var d=new Date(),dia=String(d.getDate()).padStart(2,'0'),m=String(mes).padStart(2,'0');
-  var dd=dia+'/'+m+'/'+d.getFullYear();
+  var dd=dia+'/'+m+'/'+_anoSel;
   // Funcionário não vê nem consegue gravar ENTRADA (receita) — nem mostra a opção,
   // pra não preencher um lançamento que o servidor vai descartar sem avisar.
   var _tiposDisp=_tiposFuncFC();
-  abrirM('Novo Lançamento — '+MFULL[mes-1]+' 2026',
+  abrirM('Novo Lançamento — '+MFULL[mes-1]+' '+_anoSel+'',
   '<div class="fg f3">'+
   '<div><label>Data *</label><input id="nl-d" value="'+dd+'"></div>'+
   '<div><label>Tipo *</label><select id="nl-t" onchange="mudaCats()"><option value="">Selecione...</option>'+_tiposDisp.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select></div>'+
@@ -1712,7 +1743,7 @@ function modalFC(mes){
     var tipo=document.getElementById('nl-t').value,desc=document.getElementById('nl-ds').value.trim(),valor=pfR(document.getElementById('nl-v').value),conta=document.getElementById('nl-co').value;
     if(!tipo||!desc||valor<=0){document.getElementById('nl-msg').textContent='Preencha tipo, descrição e valor.';return;}
     if(!_lancaEntradas()&&_ehRestritoFC({tipo:tipo,cat:document.getElementById('nl-cat').value})){document.getElementById('nl-msg').textContent='Esse tipo/categoria é só do dono.';return;}
-    DB.fc.push({id:DB.nfc++,mes:mes,data:document.getElementById('nl-d').value,tipo:tipo,cat:document.getElementById('nl-cat').value||tipo,desc:desc,conta:conta||'SICOOB',valor:valor,resp:document.getElementById('nl-r').value||'FELIPE',obs:document.getElementById('nl-ob').value||''});
+    DB.fc.push({id:DB.nfc++,mes:mes,ano:_anoSel,data:document.getElementById('nl-d').value,tipo:tipo,cat:document.getElementById('nl-cat').value||tipo,desc:desc,conta:conta||'SICOOB',valor:valor,resp:document.getElementById('nl-r').value||'FELIPE',obs:document.getElementById('nl-ob').value||''});
     save();badges();fecharM();pFC(mes);
   });
 }
@@ -1756,7 +1787,7 @@ function pVND(mes,busca,filtPlat,filtPend){
   busca=busca||'';filtPlat=filtPlat||'';filtPend=!!filtPend;
   _filtroVND.busca=busca;_filtroVND.plat=filtPlat;_filtroVND.pend=filtPend;
   var nm=MFULL[mes-1];
-  var total=DB.vnd.filter(function(p){return p.mes===mes;});
+  var total=VA().filter(function(p){return p.mes===mes;});
   var totalPend=total.filter(_pedidoPendente);
   var lista=total.slice();
   if(busca)lista=lista.filter(function(p){return (p.produto+p.pedido).toLowerCase().indexOf(busca.toLowerCase())>=0;});
@@ -1782,7 +1813,7 @@ function pVND(mes,busca,filtPlat,filtPend){
     h+=card('Pedidos',''+t.n,'',''+t.qtd+' unid. vendidas');h+=card('Faturamento',R(t.fat),'gld','');h+=card('CMV Total',R(t.cmv),'red','');h+=card('Lucro Líquido',R(t.luc),'grn','Já descontado CMV + taxas + custos');h+=card('Margem Média',t.mg.toFixed(1)+'%',t.mg>=30?'grn':t.mg>=15?'amb':'red','');
     h+='</div>';
   }
-  h+='<div class="panel"><div class="ph"><div class="pt">VENDAS — '+nm.toUpperCase()+' 2026</div>'+(_func?'':'<span style="font-size:10px;color:var(--t3)">Taxas: '+R(t.tx)+' · Custos op.: '+R(coT)+' · Impostos: '+R(impT)+'</span>')+'</div>';
+  h+='<div class="panel"><div class="ph"><div class="pt">VENDAS — '+nm.toUpperCase()+' '+_anoSel+'</div>'+(_func?'':'<span style="font-size:10px;color:var(--t3)">Taxas: '+R(t.tx)+' · Custos op.: '+R(coT)+' · Impostos: '+R(impT)+'</span>')+'</div>';
   h+='<div class="ts tw"><table><thead><tr><th>DATA VENDA</th><th>DATA ENVIO</th><th>PRODUTO</th><th>PLATAFORMA</th><th>Nº PEDIDO</th><th class="tc">QTD</th><th class="tr">VENDA (R$)</th>'+(_func&&!_custos?'':'<th class="tr">CMV (R$)</th><th class="tr">TAXAS (R$)</th><th class="tr">IMP.(R$)</th><th class="tr">CUSTOS OP.</th>')+(_func?'':'<th class="tr">LUCRO LÍQ. (R$)</th><th class="tr">MARGEM%</th><th class="tr">ROI%</th>')+'<th></th></tr></thead><tbody>';
   if(lista.length===0){h+='<tr><td colspan="'+(_func?(_custos?12:8):14)+'" class="empty">Nenhum pedido em '+nm+'.</td></tr>';}
   else{lista.forEach(function(p){
@@ -1941,12 +1972,12 @@ function _unifAplicar(){
 var _campOrd='q',_campAberto={},_campLista=[],_campF={busca:'',plat:'',mes:''};
 // Filtros do relatório: busca pelo nome, uma plataforma só e um mês só (vazio = tudo)
 function campFiltro(k,v){_campF[k]=v;var foco=k==='busca';pMKT();if(foco){var i=document.getElementById('camp-busca');if(i){i.focus();var n=i.value.length;try{i.setSelectionRange(n,n);}catch(e){}}}}
-function _campVendas(){var pal=_pNorm(_campF.busca).split(' ').filter(Boolean);return (DB.vnd||[]).filter(function(v){if(_campF.plat&&v.plat!==_campF.plat)return false;if(_campF.mes&&String(v.mes)!==String(_campF.mes))return false;if(!pal.length)return true;var n=_pNorm(v.produto);return pal.every(function(w){return n.indexOf(w)>=0;});});}
+function _campVendas(){var pal=_pNorm(_campF.busca).split(' ').filter(Boolean);return VA().filter(function(v){if(_campF.plat&&v.plat!==_campF.plat)return false;if(_campF.mes&&String(v.mes)!==String(_campF.mes))return false;if(!pal.length)return true;var n=_pNorm(v.produto);return pal.every(function(w){return n.indexOf(w)>=0;});});}
 function campOrd(k){_campOrd=k;pMKT();}
 function campAbre(i){var n=_campLista[i];if(n===undefined)return;_campAberto[n]=!_campAberto[n];pMKT();}
 function calcProdutos(vendas){
   var r={};
-  (vendas||DB.vnd||[]).forEach(function(v){
+  (vendas||VA()).forEach(function(v){
     var n=String(v.produto||'').trim()||'(sem nome)',q=Number(v.qtd)||1,pl=v.plat||'—';
     var o=r[n]=r[n]||{n:n,q:0,ped:0,fat:0,luc:0,cmv:0,tx:0,imp:0,co:0,pend:0,plats:{}};
     var p=o.plats[pl]=o.plats[pl]||{q:0,ped:0,fat:0,luc:0,cmv:0,tx:0,imp:0,co:0,pend:0};
@@ -1955,7 +1986,7 @@ function calcProdutos(vendas){
   return Object.keys(r).map(function(k){return r[k];});
 }
 function _campeoes(){
-  if(!(DB.vnd||[]).length)return '';
+  if(!VA().length)return '';
   var ps=calcProdutos(_campVendas());
   var TODAS=['MERCADO LIVRE','AMAZON','SHOPEE','TIKTOK SHOP','SITE ZYNTRA'],PL=_campF.plat?[_campF.plat]:TODAS,AB={'MERCADO LIVRE':'ML','AMAZON':'AMZ','SHOPEE':'SHP','TIKTOK SHOP':'TIK','SITE ZYNTRA':'SITE'};
   var mg=function(o){return o.fat>0?o.luc/o.fat*100:0;};
@@ -1969,7 +2000,7 @@ function _campeoes(){
   var filtrado=!!(_campF.busca||_campF.plat||_campF.mes);
   var h='<div class="sec">🏆 RELATÓRIO DE VENDAS POR PRODUTO — '+(_campF.plat?_escH(_campF.plat):'TODAS AS PLATAFORMAS E O SITE')+(_campF.mes?' · '+MFULL[_campF.mes-1].toUpperCase():'')+'</div>';
   // Barra de filtros
-  var meses={};(DB.vnd||[]).forEach(function(v){if(v.mes)meses[v.mes]=1;});
+  var meses={};VA().forEach(function(v){if(v.mes)meses[v.mes]=1;});
   var est='background:var(--w2);color:var(--t);border:1px solid var(--bdr2);border-radius:8px;padding:8px 10px;font-size:13px';
   h+='<div class="panel" style="margin-bottom:10px;padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">';
   h+='<input id="camp-busca" type="search" placeholder="🔍 Buscar produto (ex.: m913, vision, branco)" value="'+_escH(_campF.busca)+'" oninput="campFiltro(\'busca\',this.value)" style="'+est+';flex:1 1 220px;min-width:0">';
@@ -2021,8 +2052,8 @@ function _campeoes(){
   return h;
 }
 function modalVND(mes){
-  var d=new Date(),dia=String(d.getDate()).padStart(2,'0'),m=String(mes).padStart(2,'0');var dd=dia+'/'+m+'/'+d.getFullYear();
-  abrirM('Novo Pedido — '+MFULL[mes-1]+' 2026',
+  var d=new Date(),dia=String(d.getDate()).padStart(2,'0'),m=String(mes).padStart(2,'0');var dd=dia+'/'+m+'/'+_anoSel;
+  abrirM('Novo Pedido — '+MFULL[mes-1]+' '+_anoSel+'',
   '<div class="fg f3">'+
   '<div><label>Data Venda *</label><input id="nv-dv" value="'+dd+'"></div>'+
   '<div><label>Data Envio</label><input id="nv-de" value="'+dd+'"></div>'+
@@ -2046,7 +2077,7 @@ function modalVND(mes){
     if(!plat||!prod||venda<=0){document.getElementById('nv-msg').textContent='Preencha plataforma, produto e valor de venda.';return;}
     var cmv=pfR(document.getElementById('nv-cmv').value),taxas=pfR(document.getElementById('nv-tx').value),imp=pfR(document.getElementById('nv-imp').value),co=pfR(document.getElementById('nv-co').value),lucro=venda-cmv-taxas-imp-co;
     var qtd=parseInt(document.getElementById('nv-qtd').value)||1;
-    DB.vnd.push({id:DB.nvnd++,mes:mes,dv:document.getElementById('nv-dv').value,de:document.getElementById('nv-de').value,produto:prod,plat:plat,pedido:document.getElementById('nv-ped').value||'',qtd:qtd,cmv:cmv,venda:venda,taxas:taxas,imp:imp,co:co,lucro:lucro,margem:venda>0?lucro/venda*100:0,roi:cmv>0?lucro/cmv*100:0,destaque:false});
+    DB.vnd.push({id:DB.nvnd++,mes:mes,ano:_anoSel,dv:document.getElementById('nv-dv').value,de:document.getElementById('nv-de').value,produto:prod,plat:plat,pedido:document.getElementById('nv-ped').value||'',qtd:qtd,cmv:cmv,venda:venda,taxas:taxas,imp:imp,co:co,lucro:lucro,margem:venda>0?lucro/venda*100:0,roi:cmv>0?lucro/cmv*100:0,destaque:false});
     save();badges();fecharM();pVND(mes);
   },true);
   _escondeCustosVenda('nv');
@@ -2077,15 +2108,15 @@ function toggleDestaqueVND(id,mes){var p=DB.vnd.find(function(x){return x.id===i
 // ── RESUMO FC ──────────────────────────────────────────
 function pResumo(){
   if(!_paginaPermitida('resumo')){_bloqueadoFunc();return;}
-  var tf=totFC(DB.fc);var acum=0;
-  var h='<div class="sec">💰 RESUMO CONSOLIDADO — FLUXO DE CAIXA 2026</div>';
+  var tf=totFC(FA());var acum=0;
+  var h='<div class="sec">💰 RESUMO CONSOLIDADO — FLUXO DE CAIXA '+_anoSel+'</div>';
   h+='<div class="g3" style="margin-bottom:12px">';
   h+=card('Total Entradas',R(tf.e),'grn','');h+=card('Total Saídas',R(tf.s+tf.est+tf.ret+tf.imp),'red','');h+=card('Saldo Acumulado',R(tf.saldo),tf.saldo>=0?'grn':'red','');
   h+='</div><div class="panel"><div class="ph"><div class="pt">Detalhamento Mensal</div></div><div class="tw"><table>';
   h+='<thead><tr><th>MÊS</th><th class="tr">ENTRADAS</th><th class="tr">SAÍDAS OP.</th><th class="tr">ESTOQUE</th><th class="tr">RETIRADAS</th><th class="tr">IMPOSTOS</th><th class="tr">INV.</th><th class="tr">SALDO MÊS</th><th class="tr">SALDO ACUM.</th><th>LANÇ.</th></tr></thead><tbody>';
   var melhor=melhorMes();
   for(var mi=1;mi<=12;mi++){
-    var arr=DB.fc.filter(function(l){return l.mes===mi;});var t=totFC(arr);acum+=t.saldo;var ok=arr.length>0;
+    var arr=FA().filter(function(l){return l.mes===mi;});var t=totFC(arr);acum+=t.saldo;var ok=arr.length>0;
     h+='<tr'+(mi===melhor?' class="hl"':'')+(ok?'':' style="opacity:.25"')+'>';
     h+='<td class="tnw" style="font-weight:'+(mi===melhor?700:400)+'">'+MFULL[mi-1]+(mi===melhor?' ★':'')+'</td>';
     h+='<td class="tr grn">'+(t.e>0?R(t.e):'—')+'</td><td class="tr red">'+(t.s>0?R(t.s):'—')+'</td><td class="tr amb">'+(t.est>0?R(t.est):'—')+'</td><td class="tr blu">'+(t.ret>0?R(t.ret):'—')+'</td><td class="tr pur">'+(t.imp>0?R(t.imp):'—')+'</td><td class="tr">'+(t.inv>0?R(t.inv):'—')+'</td>';
@@ -2099,15 +2130,15 @@ function pResumo(){
 
 // ── CONTROLE DE CAIXA ──────────────────────────────────
 function pCaixa(){
-  var si=0;
-  var h='<div class="sec">🏦 CONTROLE DE CAIXA — 2026</div><div class="panel"><div class="ph"><div class="pt">Saldo Mensal</div></div><table>';
+  var si=(DB.fc||[]).filter(function(l){return _anoReg(l)<_anoSel;}).reduce(function(a,l){return a+totFC([l]).saldo;},0),si0=si;
+  var h='<div class="sec">🏦 CONTROLE DE CAIXA — '+_anoSel+'</div><div class="panel"><div class="ph"><div class="pt">Saldo Mensal</div></div><table>';
   h+='<thead><tr><th>MÊS</th><th class="tr">SALDO INICIAL</th><th class="tr">ENTRADAS</th><th class="tr">SAÍDAS</th><th class="tr">SALDO FINAL</th><th>STATUS</th></tr></thead><tbody>';
   var tE=0,tS=0;
   for(var mi=1;mi<=12;mi++){
-    var arr=DB.fc.filter(function(l){return l.mes===mi;});var t=totFC(arr);var sai=t.s+t.est+t.ret+t.imp;var sf=si+t.saldo;tE+=t.e;tS+=sai;
+    var arr=FA().filter(function(l){return l.mes===mi;});var t=totFC(arr);var sai=t.s+t.est+t.ret+t.imp;var sf=si+t.saldo;tE+=t.e;tS+=sai;
     h+='<tr style="'+(arr.length===0&&si===0?'opacity:.25':'')+'"><td class="tnw">'+MFULL[mi-1]+'</td><td class="tr">'+R(si)+'</td><td class="tr grn">'+(arr.length>0?R(t.e):'—')+'</td><td class="tr red">'+(arr.length>0?R(sai):'—')+'</td><td class="tr '+(sf>=0?'grn':'red')+'" style="font-weight:700">'+R(sf)+'</td><td>'+(sf>=0?'<span class="pill pe">Positivo</span>':'<span class="pill ps">Negativo</span>')+'</td></tr>';si=sf;
   }
-  h+='<tfoot><tr><td>TOTAL ANO</td><td></td><td class="tr grn">'+R(tE)+'</td><td class="tr red">'+R(tS)+'</td><td class="tr '+(si>=0?'grn':'red')+'">'+R(si)+'</td><td></td></tr></tfoot></tbody></table></div>';
+  if(si0)h=h.replace('<table>','<div style="padding:8px 14px;font-size:12px;color:var(--t2)">Saldo inicial de janeiro vindo de '+(_anoSel-1)+': <b>'+R(si0)+'</b></div><table>');h+='<tfoot><tr><td>TOTAL ANO</td><td></td><td class="tr grn">'+R(tE)+'</td><td class="tr red">'+R(tS)+'</td><td class="tr '+(si>=0?'grn':'red')+'">'+R(si)+'</td><td></td></tr></tfoot></tbody></table></div>';
   setPage(h);
 }
 
@@ -2115,7 +2146,7 @@ function pCaixa(){
 function pDRE(){
   if(!_paginaPermitida('dre')){_bloqueadoFunc();return;}
   var D=calcDRE(0);
-  var h='<div class="sec">📈 DRE — DEMONSTRAÇÃO DO RESULTADO — 2026</div>';
+  var h='<div class="sec">📈 DRE — DEMONSTRAÇÃO DO RESULTADO — '+_anoSel+'</div>';
   h+='<div class="g4" style="margin-bottom:12px">';
   h+=card('Faturamento Bruto',R(D.fat),'gld',D.n+' pedidos');h+=card('Lucro Bruto Vendas',R(D.lbv),'grn',(D.fat>0?(D.lbv/D.fat*100).toFixed(1):0)+'%');h+=card('Lucro Líquido Real',R(D.lliq),D.lliq>=0?'grn':'red','');h+=card('Margem Líquida %',D.mg.toFixed(2)+'%',D.mg>=0?'grn':'red','');
   h+='</div><div class="row2">';
@@ -2182,9 +2213,9 @@ function pMKT(){
   MFULL.forEach(function(m2){h+='<th class="tr" style="font-size:9px">'+m2.slice(0,3).toUpperCase()+'</th>';});
   h+='</tr></thead><tbody>';
   ativos.forEach(function(pl){
-    var tot=0;for(var i=0;i<DB.vnd.length;i++)if(DB.vnd[i].plat===pl)tot+=DB.vnd[i].venda;
+    var tot=0;for(var i=0;i<VA().length;i++)if(VA()[i].plat===pl)tot+=VA()[i].venda;
     h+='<tr><td><span class="pill '+mpcls(pl)+'">'+pl+'</span></td><td class="tr gld" style="font-weight:700">'+R(tot)+'</td>';
-    for(var mi=1;mi<=12;mi++){var v=0;for(var i=0;i<DB.vnd.length;i++)if(DB.vnd[i].plat===pl&&DB.vnd[i].mes===mi)v+=DB.vnd[i].venda;h+='<td class="tr" style="font-size:11px">'+(v>0?R(v):'—')+'</td>';}
+    for(var mi=1;mi<=12;mi++){var v=0;for(var i=0;i<VA().length;i++)if(VA()[i].plat===pl&&VA()[i].mes===mi)v+=VA()[i].venda;h+='<td class="tr" style="font-size:11px">'+(v>0?R(v):'—')+'</td>';}
     h+='</tr>';
   });
   h+='</tbody></table></div></div>';
@@ -2194,9 +2225,9 @@ function pMKT(){
   MFULL.forEach(function(m2){h+='<th class="tr" style="font-size:9px">'+m2.slice(0,3).toUpperCase()+'</th>';});
   h+='</tr></thead><tbody>';
   ativos.forEach(function(pl){
-    var tot=0;for(var i=0;i<DB.vnd.length;i++)if(DB.vnd[i].plat===pl)tot+=DB.vnd[i].lucro;
+    var tot=0;for(var i=0;i<VA().length;i++)if(VA()[i].plat===pl)tot+=VA()[i].lucro;
     h+='<tr><td><span class="pill '+mpcls(pl)+'">'+pl+'</span></td><td class="tr grn" style="font-weight:700">'+R(tot)+'</td>';
-    for(var mi=1;mi<=12;mi++){var v=0;for(var i=0;i<DB.vnd.length;i++)if(DB.vnd[i].plat===pl&&DB.vnd[i].mes===mi)v+=DB.vnd[i].lucro;h+='<td class="tr grn" style="font-size:11px">'+(v>0?R(v):'—')+'</td>';}
+    for(var mi=1;mi<=12;mi++){var v=0;for(var i=0;i<VA().length;i++)if(VA()[i].plat===pl&&VA()[i].mes===mi)v+=VA()[i].lucro;h+='<td class="tr grn" style="font-size:11px">'+(v>0?R(v):'—')+'</td>';}
     h+='</tr>';
   });
   h+='</tbody></table></div></div>';
@@ -2209,7 +2240,7 @@ function pMKT(){
     var d=mp[pl];var mg=d.fat>0?d.luc/d.fat*100:0;
     h+='<tr><td><span class="pill '+mpcls(pl)+'">'+pl+'</span></td><td class="tr '+(mg>=40?'grn':mg>=20?'amb':'red')+'" style="font-weight:700">'+mg.toFixed(2)+'%</td>';
     for(var mi=1;mi<=12;mi++){
-      var fat2=0,luc2=0;for(var i=0;i<DB.vnd.length;i++){if(DB.vnd[i].plat===pl&&DB.vnd[i].mes===mi){fat2+=DB.vnd[i].venda;luc2+=DB.vnd[i].lucro;}}
+      var fat2=0,luc2=0;for(var i=0;i<VA().length;i++){if(VA()[i].plat===pl&&VA()[i].mes===mi){fat2+=VA()[i].venda;luc2+=VA()[i].lucro;}}
       var mg2=fat2>0?luc2/fat2*100:null;
       h+='<td class="tr '+(mg2!==null?(mg2>=40?'grn':mg2>=20?'amb':'red'):'')+'" style="font-size:11px">'+(mg2!==null?mg2.toFixed(1)+'%':'—')+'</td>';
     }
@@ -2237,10 +2268,10 @@ function pMKT(){
 // ── SÓCIOS ─────────────────────────────────────────────
 function pSocios(){
   if(!_paginaPermitida('socios')){_bloqueadoFunc();return;}
-  var ret=DB.fc.filter(function(l){return l.tipo==='RETIRADA';});var totRet=ret.reduce(function(a,l){return a+l.valor;},0);
+  var ret=FA().filter(function(l){return l.tipo==='RETIRADA';});var totRet=ret.reduce(function(a,l){return a+l.valor;},0);
   var porSoc={};ret.forEach(function(l){if(!porSoc[l.resp])porSoc[l.resp]={pl:0,dl:0,ret:0};if(l.cat==='PRÓ-LABORE')porSoc[l.resp].pl+=l.valor;else if(l.cat==='DISTRIBUIÇÃO DE LUCROS')porSoc[l.resp].dl+=l.valor;else porSoc[l.resp].ret+=l.valor;});
-  var fat=DB.fc.filter(function(l){return l.tipo==='ENTRADA';}).reduce(function(a,l){return a+l.valor;},0);
-  var h='<div class="sec">👥 SÓCIOS, PRÓ-LABORE & RETIRADAS — 2026</div>';
+  var fat=FA().filter(function(l){return l.tipo==='ENTRADA';}).reduce(function(a,l){return a+l.valor;},0);
+  var h='<div class="sec">👥 SÓCIOS, PRÓ-LABORE & RETIRADAS — '+_anoSel+'</div>';
   h+='<div class="g4" style="margin-bottom:12px">';
   h+=card('Total Retiradas',R(totRet),'blu',ret.length+' lançamentos');
   h+=card('Retirada de Sócio',R(ret.filter(function(l){return l.cat==='RETIRADA DE SÓCIO';}).reduce(function(a,l){return a+l.valor;},0)),'','');
@@ -2272,13 +2303,13 @@ function pSocios(){
 function pCats(){
   if(!_paginaPermitida('cats')){_bloqueadoFunc();return;}
   var grp={};
-  DB.fc.forEach(function(l){
+  FA().forEach(function(l){
     var g=({ENTRADA:'Receitas',ESTOQUE:'Estoque',IMPOSTOS:'Tributos',RETIRADA:'Sócios',INVESTIMENTO:'Investimentos'})[l.tipo]||'Administrativo';
     if(!grp[g])grp[g]={};
     if(!grp[g][l.cat]){grp[g][l.cat]={tipo:l.tipo};for(var m=1;m<=12;m++)grp[g][l.cat][m]=0;grp[g][l.cat].total=0;}
     grp[g][l.cat][l.mes]+=l.valor;grp[g][l.cat].total+=l.valor;
   });
-  var h='<div class="sec">📂 RESUMO POR CATEGORIA — 2026</div><div class="panel"><div class="ph"><div class="pt">Categorias por Mês</div></div><div class="ts tw"><table><thead><tr><th>GRUPO</th><th>CATEGORIA</th><th>TIPO</th>';
+  var h='<div class="sec">📂 RESUMO POR CATEGORIA — '+_anoSel+'</div><div class="panel"><div class="ph"><div class="pt">Categorias por Mês</div></div><div class="ts tw"><table><thead><tr><th>GRUPO</th><th>CATEGORIA</th><th>TIPO</th>';
   MFULL.forEach(function(m2){h+='<th class="tr" style="font-size:9px">'+m2.slice(0,3).toUpperCase()+'</th>';});
   h+='<th class="tr">TOTAL ANUAL</th><th class="tr">MÉDIA/MÊS</th></tr></thead><tbody>';
   Object.keys(grp).forEach(function(g){Object.keys(grp[g]).forEach(function(cat){var v=grp[g][cat];h+='<tr><td style="color:var(--t3);font-size:10px">'+g+'</td><td style="font-weight:500">'+cat+'</td><td><span class="pill '+pcls(v.tipo)+'">'+v.tipo+'</span></td>';for(var mi=1;mi<=12;mi++){h+='<td class="tr" style="font-size:11px;color:'+(v[mi]>0?(v.tipo==='ENTRADA'?'var(--grn)':'var(--red)'):'var(--t3)')+'">'+(v[mi]>0?N(v[mi]):'—')+'</td>';}h+='<td class="tr" style="font-weight:700;color:'+(v.tipo==='ENTRADA'?'var(--grn)':'var(--red)')+'">'+R(v.total)+'</td><td class="tr" style="font-size:11px;color:var(--t3)">'+R(v.total/12)+'</td></tr>';});});
@@ -2290,9 +2321,9 @@ function pImpostos(){
   if(!_paginaPermitida('impostos')){_bloqueadoFunc();return;}
   var cats=['SIMPLES NACIONAL','IMPOSTOS E TAXAS','INSS SÓCIO ADM','IMPORTAÇÃO DE PRODUTOS','ICMS/ISS','PIS/COFINS','IRPJ/CSLL','TAXAS BANCÁRIAS'];
   var data={};cats.forEach(function(c){data[c]={};for(var m=1;m<=12;m++)data[c][m]=0;data[c].total=0;});
-  DB.fc.filter(function(l){return l.tipo==='IMPOSTOS'||cats.indexOf(l.cat)>=0;}).forEach(function(l){var cat=data[l.cat]?l.cat:'IMPOSTOS E TAXAS';if(!data[cat]){data[cat]={};for(var m=1;m<=12;m++)data[cat][m]=0;data[cat].total=0;}data[cat][l.mes]+=l.valor;data[cat].total+=l.valor;});
+  FA().filter(function(l){return l.tipo==='IMPOSTOS'||cats.indexOf(l.cat)>=0;}).forEach(function(l){var cat=data[l.cat]?l.cat:'IMPOSTOS E TAXAS';if(!data[cat]){data[cat]={};for(var m=1;m<=12;m++)data[cat][m]=0;data[cat].total=0;}data[cat][l.mes]+=l.valor;data[cat].total+=l.valor;});
   var tot=Object.values(data).reduce(function(a,v){return a+v.total;},0);
-  var h='<div class="sec">🏛️ IMPOSTOS & OBRIGAÇÕES — 2026</div><div class="g3" style="margin-bottom:12px">';
+  var h='<div class="sec">🏛️ IMPOSTOS & OBRIGAÇÕES — '+_anoSel+'</div><div class="g3" style="margin-bottom:12px">';
   h+=card('Total Impostos Pagos',R(tot),'pur','');h+=card('Simples Nacional',R((data['SIMPLES NACIONAL']||{total:0}).total),'','');h+=card('INSS Sócio Adm.',R((data['INSS SÓCIO ADM']||{total:0}).total),'','');
   h+='</div><div class="panel"><div class="ph"><div class="pt">Por Categoria e Mês</div></div><div class="ts tw"><table><thead><tr><th>CATEGORIA</th>';
   MFULL.forEach(function(m2){h+='<th class="tr" style="font-size:9px">'+m2.slice(0,3).toUpperCase()+'</th>';});h+='<th class="tr">TOTAL ANUAL</th></tr></thead><tbody>';
@@ -2303,13 +2334,13 @@ function pImpostos(){
 // ── ESTOQUE ────────────────────────────────────────────
 function pEstoque(){
   if(!_paginaPermitida('estoque')){_bloqueadoFunc();return;}
-  var comp=DB.fc.filter(function(l){return l.tipo==='ESTOQUE';});var totComp=comp.reduce(function(a,l){return a+l.valor;},0);var cmvV=DB.vnd.reduce(function(a,p){return a+p.cmv;},0);var fat=DB.vnd.reduce(function(a,p){return a+p.venda;},0);
-  var h='<div class="sec">📦 CONTROLE DE ESTOQUE — 2026</div><div class="g4" style="margin-bottom:12px">';
+  var comp=FA().filter(function(l){return l.tipo==='ESTOQUE';});var totComp=comp.reduce(function(a,l){return a+l.valor;},0);var cmvV=VA().reduce(function(a,p){return a+p.cmv;},0);var fat=VA().reduce(function(a,p){return a+p.venda;},0);
+  var h='<div class="sec">📦 CONTROLE DE ESTOQUE — '+_anoSel+'</div><div class="g4" style="margin-bottom:12px">';
   h+=card('Compras Estoque (FC)',R(totComp),'amb',comp.length+' lançamentos');h+=card('CMV Vendas',R(cmvV),'red','');h+=card('Saldo Teórico',R(totComp-cmvV),totComp-cmvV>=0?'grn':'red','');h+=card('CMV / Faturamento',(fat>0?(cmvV/fat*100).toFixed(2):0)+'%','','');
   h+='</div><div class="row2">';
   h+='<div class="panel"><div class="ph"><div class="pt">Compras × CMV por Mês</div></div><table><thead><tr><th>MÊS</th><th class="tr">COMPRAS ESTOQUE</th><th class="tr">CMV VENDAS</th><th class="tr">SALDO ACUM.</th></tr></thead><tbody>';
   var acum=0;var melhor=melhorMes();
-  for(var mi=1;mi<=12;mi++){var c=comp.filter(function(l){return l.mes===mi;}).reduce(function(a,l){return a+l.valor;},0);var cmv=DB.vnd.filter(function(p){return p.mes===mi;}).reduce(function(a,p){return a+p.cmv;},0);acum+=c-cmv;h+='<tr'+(mi===melhor?' class="hl"':'')+(c===0&&cmv===0?' style="opacity:.25"':'')+'><td class="tnw">'+MFULL[mi-1]+(mi===melhor?' ★':'')+'</td><td class="tr amb">'+(c>0?R(c):'—')+'</td><td class="tr red">'+(cmv>0?R(cmv):'—')+'</td><td class="tr '+(acum>=0?'grn':'red')+'" style="font-weight:700">'+R(acum)+'</td></tr>';}
+  for(var mi=1;mi<=12;mi++){var c=comp.filter(function(l){return l.mes===mi;}).reduce(function(a,l){return a+l.valor;},0);var cmv=VA().filter(function(p){return p.mes===mi;}).reduce(function(a,p){return a+p.cmv;},0);acum+=c-cmv;h+='<tr'+(mi===melhor?' class="hl"':'')+(c===0&&cmv===0?' style="opacity:.25"':'')+'><td class="tnw">'+MFULL[mi-1]+(mi===melhor?' ★':'')+'</td><td class="tr amb">'+(c>0?R(c):'—')+'</td><td class="tr red">'+(cmv>0?R(cmv):'—')+'</td><td class="tr '+(acum>=0?'grn':'red')+'" style="font-weight:700">'+R(acum)+'</td></tr>';}
   h+='<tfoot><tr><td>TOTAL ANUAL</td><td class="tr amb" style="font-weight:700">'+R(totComp)+'</td><td class="tr red" style="font-weight:700">'+R(cmvV)+'</td><td class="tr '+(totComp-cmvV>=0?'grn':'red')+'" style="font-weight:700">'+R(totComp-cmvV)+'</td></tr></tfoot></tbody></table></div>';
   h+='<div class="panel"><div class="ph"><div class="pt">Lançamentos de Estoque</div></div><div class="ts tw"><table><thead><tr><th>DATA</th><th>CATEGORIA</th><th>DESCRIÇÃO</th><th>CONTA</th><th class="tr">VALOR</th></tr></thead><tbody>';
   comp.forEach(function(l){h+='<tr><td class="mono tnw" style="font-size:11px">'+l.data+'</td><td style="font-size:11px">'+l.cat+'</td><td style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+l.desc+'</td><td><span class="mono">'+l.conta+'</span></td><td class="tr amb" style="font-weight:600">'+R(l.valor)+'</td></tr>';});
@@ -2319,11 +2350,11 @@ function pEstoque(){
 // ── INVESTIMENTOS ──────────────────────────────────────
 function pInvest(){
   if(!_paginaPermitida('invest')){_bloqueadoFunc();return;}
-  var inv=DB.fc.filter(function(l){return l.tipo==='INVESTIMENTO';});var totInv=inv.reduce(function(a,l){return a+l.valor;},0);
+  var inv=FA().filter(function(l){return l.tipo==='INVESTIMENTO';});var totInv=inv.reduce(function(a,l){return a+l.valor;},0);
   var cats=['INVESTIMENTO','INVESTIMENTO EM EQUIPAMENTOS','INVESTIMENTO EM TECNOLOGIA','INVESTIMENTO EM MARKETING','JUROS/RENDIMENTOS'];
   var data={};cats.forEach(function(c){data[c]=[];for(var i=0;i<12;i++)data[c][i]=0;});
   inv.forEach(function(l){var arr=data[l.cat];if(arr)arr[l.mes-1]+=l.valor;else data['INVESTIMENTO'][l.mes-1]+=l.valor;});
-  var h='<div class="sec">💼 INVESTIMENTOS & CAPEX — 2026</div><div class="g3" style="margin-bottom:12px">';
+  var h='<div class="sec">💼 INVESTIMENTOS & CAPEX — '+_anoSel+'</div><div class="g3" style="margin-bottom:12px">';
   h+=card('Total Investimentos',R(totInv),'',inv.length+' lançamentos');h+=card('Capital Social / Geral',R((data['INVESTIMENTO']||[]).reduce(function(a,v){return a+v;},0)),'','');h+=card('Outros',R(totInv-(data['INVESTIMENTO']||[]).reduce(function(a,v){return a+v;},0)),'','');
   h+='</div><div class="panel"><div class="ph"><div class="pt">Por Categoria e Mês</div></div><div class="tw"><table><thead><tr><th>CATEGORIA</th>';
   MFULL.forEach(function(m2){h+='<th class="tr" style="font-size:9px">'+m2.slice(0,3).toUpperCase()+'</th>';});h+='<th class="tr">TOTAL</th></tr></thead><tbody>';
@@ -2876,7 +2907,7 @@ function _calcAlertasFC(){
   var DA=calcDRE(0);
   if(DM.lliq<0) alertas.push({tipo:'danger',titulo:'Resultado Negativo — '+MFULL[mes-1],msg:'Lucro líquido: '+R(DM.lliq)});
   if(DA.lliq<-500) alertas.push({tipo:'danger',titulo:'Acumulado Negativo no Ano',msg:'Total: '+R(DA.lliq)});
-  var fc_mes=(DB.fc||[]).filter(function(l){return l.mes===mes&&l.tipo==='despesa';});
+  var fc_mes=FA().filter(function(l){return l.mes===mes&&l.tipo==='despesa';});
   var td=fc_mes.reduce(function(a,l){return a+(l.valor||0);},0);
   if(td>8000) alertas.push({tipo:'warn',titulo:'Despesas Altas em '+MFULL[mes-1],msg:'Total despesas: '+R(td)});
   var pendTodos=(DB.vnd||[]).filter(_pedidoPendente);
@@ -3164,7 +3195,7 @@ if('serviceWorker' in navigator){
         <div class="login-logo-ring2"></div>
       </div>
       <div class="login-brand-name">ZYNTRA<em>·</em><span>FC</span></div>
-      <div class="login-brand-sub">Sistema Financeiro 2026</div>
+      <div class="login-brand-sub" id="ano-login">Sistema Financeiro 2026</div>
       <div class="login-tagline">Domine o Jogo.<br><span>Domine seus números.</span></div>
       <div class="login-dots">
         <div class="login-dot"></div>
